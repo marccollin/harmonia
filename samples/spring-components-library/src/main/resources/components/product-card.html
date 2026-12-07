@@ -1,0 +1,18 @@
+<article class="product-card"
+         comp:class-low-stock="${product.inventory < 10}"
+         comp:attr-data-sku="${product.sku}">
+  <div class="product-card-header">
+    <span class="product-sku" comp:text="${product.sku}">SKU</span>
+    <comp:status-badge label="${product.status}" tone="${product.tone}"></comp:status-badge>
+  </div>
+  <h3 comp:text="${product.name}">Produit</h3>
+  <p comp:text="${product.description}">Description</p>
+  <div class="product-card-footer">
+    <strong comp:text="${product.price}">0 EUR</strong>
+    <span comp:if="${product.inventory < 10}"
+          comp:text="${'Plus que ' + product.inventory + ' en stock'}">Stock faible</span>
+    <span comp:unless="${product.inventory < 10}"
+          comp:text="${product.inventory + ' en stock'}">En stock</span>
+  </div>
+  <a class="button secondary" href="@{product.url}">Voir le rendu isolé</a>
+</article>

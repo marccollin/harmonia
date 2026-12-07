@@ -1,0 +1,128 @@
+package dev.harmonia.core.render;
+
+import dev.harmonia.api.render.RenderContext;
+import dev.harmonia.api.render.RenderDiagnostic;
+import dev.harmonia.api.render.RenderingException;
+import dev.harmonia.core.ast.expression.Expression;
+import dev.harmonia.core.ast.template.AttributeNode;
+import dev.harmonia.core.expression.ExpressionEvaluator;
+import dev.harmonia.core.parser.expression.ExpressionParser;
+import dev.harmonia.core.parser.message.MessageExpression;
+import dev.harmonia.core.parser.message.MessageExpressionParser;
+import dev.harmonia.core.render.PreparedPrograms.PreparedAttribute;
+import dev.harmonia.core.render.PreparedPrograms.PreparedMessageArgument;
+import dev.harmonia.core.render.PreparedPrograms.PreparedValue;
+import dev.harmonia.core.source.SourceSpan;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Evaluates template values, messages and bindings, applying the unresolved-value policy. */
+final class ValueResolver {
+    private final ExpressionEvaluator evaluator;
+    private final ExpressionParser expressions;
+    private final MessageExpressionParser messages = new MessageExpressionParser();
+    private volatile PreparedPrograms prepared = PreparedPrograms.EMPTY;
+
+    ValueResolver(ExpressionEvaluator evaluator, ExpressionParser expressions) {
+        this.evaluator = evaluator;
+        this.expressions = expressions;
+    }
+
+    PreparedPrograms prepared() {
+        return prepared;
+    }
+
+    void publish(PreparedPrograms prepared) {
+        this.prepared = prepared;
+    }
+
+    Object value(
+            String source, SourceSpan span, RenderFrame frame, RenderContext context) {
+        if (source.trim().startsWith("#{")) {
+            return message(source, span, frame, context);
+        }
+        Expression expression = expressions.parse(source, span);
+        return value(expression, source, span, frame, context);
+    }
+
+    Object value(AttributeNode attribute, RenderFrame frame, RenderContext context) {
+        PreparedAttribute prepared = this.prepared.attributes().get(attribute);
+        return prepared == null || prepared.value() == null
+                ? value(attribute.value(), attribute.span(), frame, context)
+                : value(prepared.value(), frame, context);
+    }
+
+    Object value(PreparedValue prepared, RenderFrame frame, RenderContext context) {
+        if (prepared.message() != null) {
+            List<Object> arguments = new ArrayList<>(prepared.message().arguments().size());
+            for (PreparedMessageArgument argument : prepared.message().arguments()) {
+                Object evaluated = evaluator.evaluateValueForRendering(argument.expression(), frame);
+                if (evaluator.isUnresolvedValue(evaluated)) {
+                    return unresolved(argument.source(), argument.span(), context);
+                }
+                arguments.add(evaluated);
+            }
+            return context.messageResolver()
+                    .resolve(prepared.message().key(), arguments, context.locale())
+                    .orElseGet(() -> unresolved(prepared.source(), prepared.span(), context));
+        }
+        return value(prepared.expression(), prepared.source(), prepared.span(), frame, context);
+    }
+
+    Object value(
+            Expression expression, String source, SourceSpan span,
+            RenderFrame frame, RenderContext context) {
+        Object evaluated = evaluator.evaluateValueForRendering(expression, frame);
+        if (!evaluator.isUnresolvedValue(evaluated)) {
+            return evaluated;
+        }
+        return unresolved(source, span, context);
+    }
+
+    private Object message(
+            String source, SourceSpan span, RenderFrame frame, RenderContext context) {
+        MessageExpression message = messages.parse(source, span);
+        List<Object> arguments = new ArrayList<>();
+        for (MessageExpression.Argument argument : message.arguments()) {
+            Expression expression = expressions.parse(argument.source(), argument.span());
+            Object evaluated = evaluator.evaluateValueForRendering(expression, frame);
+            if (evaluator.isUnresolvedValue(evaluated)) {
+                return unresolved(argument.source(), argument.span(), context);
+            }
+            arguments.add(evaluated);
+        }
+        return context.messageResolver()
+                .resolve(message.key(), arguments, context.locale())
+                .orElseGet(() -> unresolved(source, span, context));
+    }
+
+    private String unresolved(
+            String source, SourceSpan span, RenderContext context) {
+        String original = Interpolator.isDelimited(source) ? source : "${" + source + "}";
+        return switch (context.unresolvedValuePolicy()) {
+            case THROW -> throw new RenderingException(
+                    span.resourcePath() + ":" + span.startLine() + ":" + span.startColumn() + ": unresolved value");
+            case EMPTY -> "";
+            case LOG -> {
+                context.diagnosticSink().report(new RenderDiagnostic(
+                        "UNRESOLVED_VALUE", "Unresolved expression", span.resourcePath(), span.startLine(), span.startColumn()));
+                yield "";
+            }
+            case ORIGINAL -> original;
+        };
+    }
+
+    Map<String, Object> bindings(AttributeNode attribute, RenderFrame frame, RenderContext context) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        for (String binding : attribute.value().split(",")) {
+            String[] split = binding.split("=", 2);
+            if (split.length != 2 || !split[0].trim().matches("[A-Za-z_][A-Za-z0-9_]*")) {
+                throw new RenderingException("Invalid comp:with binding");
+            }
+            values.put(split[0].trim(), value(split[1].trim(), attribute.span(), frame, context));
+        }
+        return values;
+    }
+}

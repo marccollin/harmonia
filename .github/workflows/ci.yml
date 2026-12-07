@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Java ${{ matrix.java }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ['17', '21']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: gradle
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-daemon check ${{ matrix.java == '21' && 'verifyJava21' || '' }}
+
+  processor-plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17', cache: gradle }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-daemon :harmonia-processor:check :harmonia-gradle-plugin:check :harmonia-gradle-plugin:functionalTest
+
+  reproducibility-and-relocation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17', cache: gradle }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-daemon --build-cache :harmonia-gradle-plugin:check
+      - run: cp -a "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE-relocated" && cd "$GITHUB_WORKSPACE-relocated" && ./gradlew --no-daemon --build-cache :harmonia-gradle-plugin:check
+
+  dependency-policy-and-docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17', cache: gradle }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-daemon verifyCoreRuntimeDependencies docsTest
+
+  jvm-adapters:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [spring-jvm, quarkus-jvm, micronaut-jvm]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17', cache: gradle }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-daemon :integration-tests:${{ matrix.project }}:check
+
+  native-adapters:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [nativeSpringTest, nativeQuarkusTest, nativeMicronautTest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: '21'
+          distribution: graalvm-community
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          native-image: true
+          cache: gradle
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-daemon ${{ matrix.task }}

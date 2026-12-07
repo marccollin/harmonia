@@ -1,0 +1,13 @@
+<tbody>
+<tr comp:each="order : ${orders}"
+    comp:class-delayed="${order.delayed}"
+    comp:attr-data-order="${order.number}">
+  <td comp:text="${order.number}">H-0000</td>
+  <td comp:text="${order.customer}">Client</td>
+  <td comp:text="${order.total}">0 EUR</td>
+  <td>
+    <strong comp:if="${order.delayed}" comp:text="${order.status}">En retard</strong>
+    <span comp:unless="${order.delayed}" comp:text="${order.status}">Prête</span>
+  </td>
+</tr>
+</tbody>

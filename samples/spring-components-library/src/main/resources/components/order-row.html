@@ -1,0 +1,11 @@
+<tr comp:class-delayed="${order.delayed}" comp:attr-data-order="${order.number}">
+  <td comp:text="${order.number}">H-0000</td>
+  <td comp:text="${order.customer}">Client</td>
+  <td comp:text="${order.total}">0 EUR</td>
+  <td>
+    <comp:status-badge label="${order.status}" tone="${order.tone}"></comp:status-badge>
+  </td>
+  <td>
+    <a comp:attr-href="${'/orders/' + order.number}">Rendre isolément</a>
+  </td>
+</tr>

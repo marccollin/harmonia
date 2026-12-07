@@ -1,0 +1,72 @@
+package dev.harmonia.benchmarks.spring;
+
+import dev.harmonia.api.render.RenderContext;
+import dev.harmonia.api.render.TemplateEngine;
+import gg.jte.output.StringOutput;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.stream.IntStream;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+import org.thymeleaf.context.Context;
+import org.thymeleaf.spring6.SpringTemplateEngine;
+
+@RestController
+public class BenchmarkController {
+    private final TemplateEngine harmonia;
+    private final SpringTemplateEngine thymeleaf;
+    private final gg.jte.TemplateEngine jte;
+    private final Map<Integer, BenchmarkPage> pages;
+
+    public BenchmarkController(TemplateEngine harmonia, SpringTemplateEngine thymeleaf, gg.jte.TemplateEngine jte) {
+        this.harmonia = harmonia;
+        this.thymeleaf = thymeleaf;
+        this.jte = jte;
+        pages = Map.of(20, page(20), 200, page(200), 1000, page(1000));
+    }
+
+    @GetMapping(value = "/benchmark/harmonia", produces = "text/html;charset=UTF-8")
+    public String harmonia(@RequestParam(name = "rows", defaultValue = "20") int rows) {
+        BenchmarkPage page = selectedPage(rows);
+        return harmonia.renderTemplate("orders.html",
+                RenderContext.strict(Map.of("title", page.title(), "orders", page.orders())));
+    }
+
+    @GetMapping(value = "/benchmark/thymeleaf", produces = "text/html;charset=UTF-8")
+    public String thymeleaf(@RequestParam(name = "rows", defaultValue = "20") int rows) {
+        BenchmarkPage page = selectedPage(rows);
+        Context context = new Context(Locale.ROOT, Map.of("title", page.title(), "orders", page.orders()));
+        return thymeleaf.process("orders", context);
+    }
+
+    @GetMapping(value = "/benchmark/jte", produces = "text/html;charset=UTF-8")
+    public String jte(@RequestParam(name = "rows", defaultValue = "20") int rows) {
+        StringOutput output = new StringOutput();
+        jte.render("orders.jte", Map.of("page", selectedPage(rows)), output);
+        return output.toString();
+    }
+
+    BenchmarkPage selectedPage(int rows) {
+        BenchmarkPage page = pages.get(rows);
+        if (page == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "rows must be 20, 200, or 1000");
+        }
+        return page;
+    }
+
+    private static BenchmarkPage page(int rows) {
+        List<BenchmarkPage.Order> orders = IntStream.range(0, rows)
+                .mapToObj(index -> new BenchmarkPage.Order(
+                        "H-" + (1000 + index),
+                        index % 2 == 0 ? "Camille & Ada <team>" : "Grace \"Hopper\"",
+                        "129.90 EUR",
+                        index % 3 == 0,
+                        index % 3 == 0 ? "Delayed" : "Ready"))
+                .toList();
+        return new BenchmarkPage("Orders & deliveries", orders);
+    }
+}

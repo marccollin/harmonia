@@ -1,0 +1,12 @@
+<ol class="timeline">
+  <li comp:each="activity : ${activities}"
+      comp:attr-data-position="${activityState.count}"
+      comp:attr-data-tone="${activity.tone}">
+    <span class="timeline-marker"></span>
+    <div>
+      <strong comp:text="${activity.title}">Activité</strong>
+      <p comp:text="${activity.detail}">Détail</p>
+      <time comp:text="${activity.time}">Maintenant</time>
+    </div>
+  </li>
+</ol>

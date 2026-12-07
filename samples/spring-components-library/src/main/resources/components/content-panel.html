@@ -1,0 +1,18 @@
+<section class="content-panel">
+  <header class="panel-header">
+    <div>
+      <span class="eyebrow" comp:if="${eyebrow != ''}" comp:text="${eyebrow}">Catégorie</span>
+      <h2 comp:text="${title}">Titre</h2>
+    </div>
+    <div class="panel-actions">
+      <comp:slot name="actions">
+        <span class="muted">Aucune action</span>
+      </comp:slot>
+    </div>
+  </header>
+  <div class="panel-content">
+    <comp:slot name="default">
+      <p class="muted">Aucun contenu disponible.</p>
+    </comp:slot>
+  </div>
+</section>

@@ -1,0 +1,16 @@
+.gradle/
+build/
+**/build/
+target/
+**/target/
+*.class
+*.jar
+!**/gradle/wrapper/gradle-wrapper.jar
+*.log
+*.tmp
+*.swp
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db

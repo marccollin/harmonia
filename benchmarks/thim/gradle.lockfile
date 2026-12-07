@@ -1,0 +1,16 @@
+# This is a Gradle generated file for dependency locking.
+# Manual edits can break the build and are not advised.
+# This file is expected to be part of source control.
+# To regenerate this file, run: ./gradlew :dependencies --write-locks
+com.google.devtools.ksp:symbol-processing-aa-embeddable:2.3.12=thimRunner
+com.google.devtools.ksp:symbol-processing-api:2.3.12=thimProcessor,thimRunner
+com.google.devtools.ksp:symbol-processing-common-deps:2.3.12=thimRunner
+no.beint.thim:compiler:0.13.0=thimProcessor
+no.beint.thim:runtime:0.13.0=compileClasspath
+org.jetbrains.kotlin:kotlin-stdlib:2.4.20=thimProcessor,thimRunner
+org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.10.2=thimRunner
+org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2=thimRunner
+org.jetbrains:annotations:13.0=thimProcessor
+org.jetbrains:annotations:23.0.0=thimRunner
+org.snakeyaml:snakeyaml-engine:3.1.1=thimProcessor
+empty=annotationProcessor

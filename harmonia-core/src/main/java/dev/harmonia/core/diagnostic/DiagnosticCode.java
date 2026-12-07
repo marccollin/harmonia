@@ -1,0 +1,25 @@
+package dev.harmonia.core.diagnostic;
+
+/** Stable identifiers for template parsing, validation, and registry diagnostics. */
+public enum DiagnosticCode {
+    TEMPLATE_SYNTAX,
+    EXPRESSION_SYNTAX,
+    UNKNOWN_COMPONENT,
+    DUPLICATE_COMPONENT,
+    UNKNOWN_PARAMETER,
+    MISSING_PARAMETER,
+    UNKNOWN_SLOT,
+    MISSING_SLOT,
+    COMPONENT_CYCLE,
+    ACCESSOR_GENERATION,
+    UNRESOLVED_VALUE,
+    REGISTRY_INVALID,
+    REGISTRY_INCOMPATIBLE,
+    UNKNOWN_VARIABLE,
+    UNKNOWN_MEMBER,
+    INVALID_INDEX,
+    INVALID_CALL,
+    INVALID_OPERAND,
+    TYPE_MISMATCH,
+    ENTRY_POINT_INVALID
+}
