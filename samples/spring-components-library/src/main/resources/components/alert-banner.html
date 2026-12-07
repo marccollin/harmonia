@@ -1,0 +1,7 @@
+<aside class="alert-banner" role="status" comp:attr-data-tone="${tone}">
+  <div>
+    <strong comp:text="${title}">Information</strong>
+    <p comp:text="${message}">Message</p>
+  </div>
+  <button type="button" aria-label="Fermer" comp:if="${dismissible}">×</button>
+</aside>

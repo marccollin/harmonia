@@ -1,0 +1,19 @@
+# This is a Gradle generated file for dependency locking.
+# Manual edits can break the build and are not advised.
+# This file is expected to be part of source control.
+# To regenerate this file, run: ./gradlew :harmonia-spring-boot-starter:dependencies --write-locks
+io.micrometer:micrometer-commons:1.15.3=compileClasspath
+io.micrometer:micrometer-observation:1.15.3=compileClasspath
+jakarta.servlet:jakarta.servlet-api:6.1.0=compileClasspath
+org.springframework.boot:spring-boot-autoconfigure:3.5.5=compileClasspath
+org.springframework.boot:spring-boot-dependencies:3.5.5=compileClasspath
+org.springframework.boot:spring-boot:3.5.5=compileClasspath
+org.springframework:spring-aop:6.2.10=compileClasspath
+org.springframework:spring-beans:6.2.10=compileClasspath
+org.springframework:spring-context:6.2.10=compileClasspath
+org.springframework:spring-core:6.2.10=compileClasspath
+org.springframework:spring-expression:6.2.10=compileClasspath
+org.springframework:spring-jcl:6.2.10=compileClasspath
+org.springframework:spring-web:6.2.10=compileClasspath
+org.springframework:spring-webmvc:6.2.10=compileClasspath
+empty=annotationProcessor

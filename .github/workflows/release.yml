@@ -1,0 +1,43 @@
+name: Release gate
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  jvm-and-docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21', cache: gradle }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-daemon check verifyJava21 docsTest frameworkIntegrationTest verifyCoreRuntimeDependencies
+
+  native-release-gate:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [nativeSpringTest, nativeQuarkusTest, nativeMicronautTest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: '21'
+          distribution: graalvm-community
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          native-image: true
+          cache: gradle
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-daemon ${{ matrix.task }}
+
+  release:
+    needs: [jvm-and-docs, native-release-gate]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "All JVM, native-image, documentation, and dependency-policy gates passed."

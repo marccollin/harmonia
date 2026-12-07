@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><title th:text="${title}">Orders</title></head>
+<body>
+<h1 th:text="${title}">Orders</h1>
+<table><thead><tr><th>Number</th><th>Customer</th><th>Total</th><th>Status</th></tr></thead><tbody>
+<tr th:each="order : ${orders}" th:attr="data-order=${order.number}">
+<td th:text="${order.number}">H-1000</td>
+<td th:text="${order.customer}">Customer</td>
+<td th:text="${order.total}">0 EUR</td>
+<td><strong th:if="${order.delayed}" th:text="${order.status}">Delayed</strong><span th:unless="${order.delayed}" th:text="${order.status}">Ready</span></td>
+</tr>
+</tbody></table>
+</body></html>

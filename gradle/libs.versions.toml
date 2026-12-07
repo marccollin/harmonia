@@ -1,0 +1,39 @@
+[versions]
+junit = "5.13.4"
+spring-boot = "3.5.5"
+quarkus = "3.25.1"
+micronaut = "4.10.18"
+
+[libraries]
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
+spring-boot-autoconfigure = { module = "org.springframework.boot:spring-boot-autoconfigure" }
+spring-webmvc = { module = "org.springframework:spring-webmvc" }
+jakarta-servlet-api = { module = "jakarta.servlet:jakarta.servlet-api", version = "6.1.0" }
+spring-boot-test = { module = "org.springframework.boot:spring-boot-starter-test" }
+spring-boot-web = { module = "org.springframework.boot:spring-boot-starter-web" }
+quarkus-bom = { module = "io.quarkus.platform:quarkus-bom", version.ref = "quarkus" }
+quarkus-arc = { module = "io.quarkus:quarkus-arc" }
+quarkus-arc-deployment = { module = "io.quarkus:quarkus-arc-deployment" }
+quarkus-rest = { module = "io.quarkus:quarkus-rest" }
+quarkus-junit5 = { module = "io.quarkus:quarkus-junit5" }
+quarkus-rest-assured = { module = "io.rest-assured:rest-assured" }
+quarkus-core-deployment = { module = "io.quarkus:quarkus-core-deployment" }
+micronaut-bom = { module = "io.micronaut.platform:micronaut-platform", version.ref = "micronaut" }
+micronaut-context = { module = "io.micronaut:micronaut-context" }
+micronaut-http-server = { module = "io.micronaut:micronaut-http-server" }
+micronaut-inject-java = { module = "io.micronaut:micronaut-inject-java" }
+micronaut-test-junit5 = { module = "io.micronaut.test:micronaut-test-junit5", version = "4.7.0" }
+micronaut-http-client = { module = "io.micronaut:micronaut-http-client" }
+micronaut-http-server-netty = { module = "io.micronaut:micronaut-http-server-netty" }
+micronaut-jackson-databind = { module = "io.micronaut:micronaut-jackson-databind" }
+micronaut-views-core = { module = "io.micronaut.views:micronaut-views-core", version = "5.7.0" }
+
+[bundles]
+junit = ["junit-jupiter"]
+
+[plugins]
+quarkus = { id = "io.quarkus", version.ref = "quarkus" }
+spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
+graalvm-native = { id = "org.graalvm.buildtools.native", version = "1.1.13" }

@@ -1,0 +1,77 @@
+package dev.harmonia.core.render;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import dev.harmonia.api.access.ModelAccessorRegistry;
+import dev.harmonia.api.registry.ComponentContract;
+import dev.harmonia.api.registry.ComponentRegistry;
+import dev.harmonia.api.registry.ParameterContract;
+import dev.harmonia.api.registry.RegistryVersion;
+import dev.harmonia.api.registry.SlotContract;
+import dev.harmonia.api.render.RenderContext;
+import dev.harmonia.core.HarmoniaTemplateEngine;
+import dev.harmonia.core.source.ResourceOrigin;
+import dev.harmonia.core.source.SourceResource;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+final class ComponentRenderingTest {
+    @Test
+    void renders_named_fills_fallback_and_defaulted_parameters() {
+        ComponentContract card = new ComponentContract(
+                "card", "example.Card", "card.html", "digest",
+                List.of(new ParameterContract("title", "java.lang.String", false,
+                        ParameterContract.DefaultKind.LITERAL, Optional.of("Default"), Optional.empty())),
+                List.of(new SlotContract("header", false, true), new SlotContract("default", false, true)),
+                List.of());
+        HarmoniaTemplateEngine engine = engine(card, Map.of(
+                "card.html", "<article><h1>${title}</h1><header><comp:slot name=\"header\">fallback</comp:slot></header>"
+                        + "<main><comp:slot name=\"default\">empty</comp:slot></main></article>",
+                "page.html", "<comp:card><comp:fill slot=\"header\">head</comp:fill>body</comp:card>"));
+        assertEquals("<article><h1>Default</h1><header>head</header><main>body</main></article>",
+                engine.renderTemplate("page.html", RenderContext.strict(Map.of())));
+    }
+
+    @Test
+    void validates_required_slots_and_uses_implicit_children_without_default_slot() {
+        ComponentContract panel = new ComponentContract("panel", "example.Panel", "panel.html", "digest",
+                List.of(), List.of(new SlotContract("header", true, false), new SlotContract("children", false, true)), List.of());
+        HarmoniaTemplateEngine engine = engine(panel, Map.of(
+                "panel.html", "<section><comp:slot name=\"header\"></comp:slot><comp:slot name=\"children\">none</comp:slot></section>",
+                "page.html", "<comp:panel><comp:fill slot=\"header\">H</comp:fill>body</comp:panel>",
+                "missing.html", "<comp:panel></comp:panel>"));
+        assertEquals("<section>Hbody</section>", engine.renderTemplate("page.html", RenderContext.strict(Map.of())));
+        assertThrows(dev.harmonia.api.render.RenderingException.class,
+                () -> engine.renderTemplate("missing.html", RenderContext.strict(Map.of())));
+    }
+
+    @Test
+    void materializes_optional_parameters_without_literals_as_null_under_strict_resolution() throws Exception {
+        ComponentContract card = new ComponentContract("card", "example.Card", "card.html", "digest",
+                List.of(new ParameterContract("optional", "java.lang.String", false,
+                        ParameterContract.DefaultKind.NULL, Optional.empty(), Optional.empty())),
+                List.of(), List.of());
+        HarmoniaTemplateEngine engine = engine(card, Map.of("card.html", "<p>${optional}</p>"));
+        StringBuilder output = new StringBuilder();
+
+        engine.renderComponent("card", Map.of(), Map.of(), RenderContext.strict(Map.of()), output);
+
+        assertEquals("<p></p>", output.toString());
+    }
+
+    private static HarmoniaTemplateEngine engine(ComponentContract contract, Map<String, String> source) {
+        Map<String, SourceResource> resources = new java.util.LinkedHashMap<>();
+        source.forEach((name, content) -> resources.put(name, SourceResource.of(name, content, ResourceOrigin.APPLICATION, null)));
+        ComponentRegistry registry = new ComponentRegistry() {
+            @Override public RegistryVersion version() { return new RegistryVersion(1, 0); }
+            @Override public String moduleId() { return "test:components"; }
+            @Override public List<ComponentContract> components() { return List.of(contract); }
+            @Override public ModelAccessorRegistry accessors() { return type -> Optional.empty(); }
+            @Override public List<String> templateResources() { return List.copyOf(source.keySet()); }
+        };
+        return new HarmoniaTemplateEngine(resources, registry);
+    }
+}

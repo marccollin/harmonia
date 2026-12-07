@@ -1,0 +1,13 @@
+<!doctype html>
+<main>
+  <section comp:with="heading=${'Welcome ' + title}">
+  <h1 comp:text="${heading}"></h1>
+  <p comp:if="${enabled}">${message}</p>
+  <p comp:unless="${enabled}">disabled</p>
+  <p>${names[0]} ${1 + 2} ${not false and 2 >= 1 ? message ?: 'none' : 'bad'}</p>
+  <ul><li comp:each="name : ${names}" comp:attr-data-index="${nameState.index}" comp:class-even="${nameState.even}">${name} ${nameState.count}</li></ul>
+  <a href="@{url}" comp:attr-title="${title}" comp:class-active="${enabled}">link</a>
+  <div comp:utext="${trusted}"></div>
+  <code comp:raw="true">${title}</code>
+  </section>
+</main>

@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><title comp:text="${title}">Orders</title></head>
+<body>
+<h1 comp:text="${title}">Orders</h1>
+<table><thead><tr><th>Number</th><th>Customer</th><th>Total</th><th>Status</th></tr></thead><tbody>
+<tr comp:each="order : ${orders}" comp:attr-data-order="${order.number}">
+<td comp:text="${order.number}">H-1000</td>
+<td comp:text="${order.customer}">Customer</td>
+<td comp:text="${order.total}">0 EUR</td>
+<td><strong comp:if="${order.delayed}" comp:text="${order.status}">Delayed</strong><span comp:unless="${order.delayed}" comp:text="${order.status}">Ready</span></td>
+</tr>
+</tbody></table>
+</body></html>

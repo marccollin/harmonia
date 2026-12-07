@@ -1,0 +1,1 @@
+not false and one + two == '12' or false ? 'selected' : fallback ?: 'default'

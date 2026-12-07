@@ -1,0 +1,1 @@
+not false and (items[0].name + '-' + fn(2)) == 'a-2' ? 'yes' : value ?: 'none'

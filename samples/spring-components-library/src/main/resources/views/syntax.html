@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="fr" xmlns:comp="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Syntaxe Harmonia v1</title>
+  <style>
+    :root {
+      font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+      color: #182230;
+      background: #f5f7fa;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(92rem, 100%); margin: auto; padding: 2rem; }
+    h1 { margin-bottom: .4rem; font-size: clamp(2rem, 5vw, 3.5rem); letter-spacing: -.04em; }
+    h2 { margin: 0; }
+    p { line-height: 1.55; }
+    a { color: #175cd3; }
+    .lead { max-width: 65rem; color: #475467; font-size: 1.1rem; }
+    .navigation { display: flex; flex-wrap: wrap; gap: .7rem; margin: 1.5rem 0; }
+    .navigation a { border-radius: .6rem; padding: .6rem .8rem; background: #eef4ff; text-decoration: none; }
+    .content-panel { margin: 1.25rem 0; border: 1px solid #d0d5dd; border-radius: 1rem; background: white; overflow: hidden; }
+    .panel-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.1rem 1.3rem; border-bottom: 1px solid #eaecf0; }
+    .panel-header h2 { margin-top: .2rem; }
+    .panel-content { padding: 1.3rem; }
+    .panel-actions, .muted { color: #667085; }
+    .eyebrow { color: #175cd3; font-size: .75rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+    .examples { display: grid; gap: .7rem; }
+    .example {
+      display: grid;
+      grid-template-columns: minmax(20rem, 1.4fr) minmax(12rem, 1fr);
+      align-items: center;
+      gap: 1rem;
+      padding: .75rem;
+      border: 1px solid #eaecf0;
+      border-radius: .7rem;
+    }
+    code { color: #344054; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .result { min-width: 0; border-left: .2rem solid #84adff; padding-left: 1rem; overflow-wrap: anywhere; }
+    .result::before { content: "Résultat : "; color: #667085; font-size: .75rem; font-weight: 700; text-transform: uppercase; }
+    .success { color: #027a48; }
+    .warning { color: #b54708; }
+    .active { font-weight: 800; }
+    .iteration-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .7rem; margin: 0; padding: 0; list-style: none; }
+    .iteration-grid li { padding: .8rem; border-radius: .7rem; background: #f9fafb; }
+    .iteration-grid li.odd { background: #eef4ff; }
+    .raw-demo { white-space: pre-wrap; }
+    .trusted { color: #027a48; }
+    .status-badge { display: inline-flex; border-radius: 999px; padding: .25rem .55rem; background: #ecfdf3; color: #027a48; font-size: .75rem; font-weight: 800; }
+    .status-badge[data-tone="info"] { background: #eff8ff; color: #175cd3; }
+    .slot-demo { padding: 1rem; border-radius: .7rem; background: #f9fafb; }
+    .slot-demo strong { display: block; margin-bottom: .4rem; }
+    @media (max-width: 720px) {
+      main { padding: 1rem; }
+      .example { grid-template-columns: 1fr; }
+      .result { border-left: 0; border-top: .2rem solid #84adff; padding: .8rem 0 0; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <a href="/">← Retour au catalogue</a>
+    <h1>Syntaxe Harmonia v1</h1>
+    <p class="lead">
+      Cette page exécute les littéraux, opérateurs, accès, directives, composants,
+      règles d’échappement et constructions d’URL actuellement gérés par le moteur.
+    </p>
+    <nav class="navigation">
+      <a href="#expressions">Expressions</a>
+      <a href="#access">Accès</a>
+      <a href="#directives">Directives</a>
+      <a href="#i18n">I18n</a>
+      <a href="#security">Échappement</a>
+      <a href="#components">Composants</a>
+    </nav>
+  </header>
+
+  <div id="expressions">
+  <comp:content-panel title="Littéraux et opérateurs" eyebrow="Expressions">
+    <div class="examples">
+      <div class="example">
+        <code comp:raw="true">${true}</code>
+        <span class="result" comp:text="${true}">true</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${false}</code>
+        <span class="result" comp:text="${false}">false</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${null ?: 'valeur de remplacement'}</code>
+        <span class="result" comp:text="${null ?: 'valeur de remplacement'}">fallback</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${-12}</code>
+        <span class="result" comp:text="${-12}">-12</span>
+      </div>
+      <div class="example"> <!-- devrait donnée 3 éléments -->
+        <code comp:raw="true">${1 + 2 + ' éléments'}</code>
+        <span class="result" comp:text="${1 + 2 + ' éléments'}">3 éléments</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${'Bonjour ' + profile.name}</code>
+        <span class="result" comp:text="${'Bonjour ' + profile.name}">Bonjour Camille</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${score == 82}</code>
+        <span class="result" comp:text="${score == 82}">true</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${score != threshold}</code>
+        <span class="result" comp:text="${score != threshold}">true</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${score > threshold}</code>
+        <span class="result" comp:text="${score > threshold}">true</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${score >= 82}</code>
+        <span class="result" comp:text="${score >= 82}">true</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${threshold &lt; score}</code>
+        <span class="result" comp:text="${threshold < score}">true</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${threshold &lt;= 70}</code>
+        <span class="result" comp:text="${threshold <= 70}">true</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${enabled and admin}</code>
+        <span class="result" comp:text="${enabled and admin}">false</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${enabled or admin}</code>
+        <span class="result" comp:text="${enabled or admin}">true</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${not admin}</code>
+        <span class="result" comp:text="${not admin}">true</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${enabled and (score > threshold or admin)}</code>
+        <span class="result" comp:text="${enabled and (score > threshold or admin)}">true</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${nullable ?: 'Elvis remplace null'}</code>
+        <span class="result" comp:text="${nullable ?: 'Elvis remplace null'}">fallback</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${blank ?: 'non utilisé'}</code>
+        <span class="result" comp:text="${blank ?: 'non utilisé'}">chaîne vide</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${score >= threshold ? 'admis' : 'refusé'}</code>
+        <span class="result success" comp:text="${score >= threshold ? 'admis' : 'refusé'}">admis</span>
+      </div>
+    </div>
+  </comp:content-panel>
+  </div>
+
+  <div id="access">
+  <comp:content-panel title="Propriétés, index et appels" eyebrow="Accès aux données">
+    <div class="examples">
+      <div class="example">
+        <code comp:raw="true">${profile.name}</code>
+        <span class="result" comp:text="${profile.name}">Camille</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${items[0]}</code>
+        <span class="result" comp:text="${items[0]}">alpha</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${settings['theme']}</code>
+        <span class="result" comp:text="${settings['theme']}">sombre</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${word[2]}</code>
+        <span class="result" comp:text="${word[2]}">r</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${word.length}</code>
+        <span class="result" comp:text="${word.length}">8</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${items.size()}</code>
+        <span class="result" comp:text="${items.size()}">3</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${syntax.upperLabel}</code>
+        <span class="result" comp:text="${syntax.upperLabel}">SYNTAXE V1</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${syntax.decorate('appel @TemplateCallable')}</code>
+        <span class="result" comp:text="${syntax.decorate('appel @TemplateCallable')}">appel</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">${runtimeProfile.name}</code>
+        <span class="result" comp:text="${runtimeProfile.name}">Ada Lovelace</span>
+        <small>RuntimeProfile est déclaré comme Object dans le modèle; @HarmoniaNativeAccess enregistre son type concret.</small>
+      </div>
+      <div class="example">
+        <code comp:raw="true">Texte naturel : ${profile.name}, score ${score}</code>
+        <span class="result">Texte naturel : ${profile.name}, score ${score}</span>
+      </div>
+    </div>
+  </comp:content-panel>
+  </div>
+
+  <div id="directives">
+  <comp:content-panel title="Directives HTML" eyebrow="comp:*">
+    <div class="examples">
+      <div class="example">
+        <code comp:raw="true">comp:text="${profile.name}"</code>
+        <span class="result" comp:text="${profile.name}">remplacé</span>
+      </div>
+      <div class="example" id="conditions">
+        <code comp:raw="true">comp:if="${enabled}"</code>
+        <span class="result success" comp:if="${enabled}">visible car enabled=true</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">comp:unless="${admin}"</code>
+        <span class="result warning" comp:unless="${admin}">visible car admin=false</span>
+      </div>
+      <div class="example" id="dynamic-attributes">
+        <code comp:raw="true">comp:attr-data-score="${score}"</code>
+        <span class="result" comp:attr-data-score="${score}">inspecter data-score</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">comp:attr-hidden="${nullable}"</code>
+        <span class="result" hidden="hidden" comp:attr-hidden="${nullable}">l’attribut hidden est supprimé</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">comp:class-active="${enabled}"</code>
+        <span class="result" comp:class-active="${enabled}">classe active ajoutée</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">title="Utilisateur ${profile.name}"</code>
+        <span class="result" title="Utilisateur ${profile.name}">interpolation d’attribut</span>
+      </div>
+      <div class="example" comp:with="message=${'Variable locale'}, accepted=${score >= threshold}">
+        <code comp:raw="true">comp:with="message=${'Variable locale'}, accepted=${score >= threshold}"</code>
+        <span class="result" comp:text="${message + ' / accepté=' + accepted}">variables locales</span>
+      </div>
+    </div>
+
+    <h3>Sélection avec switch et case</h3>
+    <p>
+      <code>comp:switch</code> affiche le premier <code>comp:case</code> correspondant.
+      Chaque cas est un enfant direct du switch ; <code>comp:case="*"</code> définit le cas par défaut.
+    </p>
+    <div class="examples">
+      <div class="example">
+        <pre class="raw-demo"><code comp:raw="true">&lt;div comp:switch="${settings['theme']}"&gt;
+  &lt;span comp:case="${'sombre'}"&gt;Thème sombre&lt;/span&gt;
+  &lt;span comp:case="${'clair'}"&gt;Thème clair&lt;/span&gt;
+  &lt;span comp:case="*"&gt;Thème inconnu&lt;/span&gt;
+&lt;/div&gt;</code></pre>
+        <div class="result" comp:switch="${settings['theme']}">
+          <span comp:case="${'sombre'}">Thème sombre</span>
+          <span comp:case="${'clair'}">Thème clair</span>
+          <span comp:case="*">Thème inconnu</span>
+        </div>
+      </div>
+      <div class="example">
+        <pre class="raw-demo"><code comp:raw="true">&lt;div comp:switch="${'inconnu'}"&gt;
+  &lt;span comp:case="${'sombre'}"&gt;Thème sombre&lt;/span&gt;
+  &lt;span comp:case="${'clair'}"&gt;Thème clair&lt;/span&gt;
+  &lt;span comp:case="*"&gt;Thème inconnu&lt;/span&gt;
+&lt;/div&gt;</code></pre>
+        <div class="result" comp:switch="${'inconnu'}">
+          <span comp:case="${'sombre'}">Thème sombre</span>
+          <span comp:case="${'clair'}">Thème clair</span>
+          <span comp:case="*">Thème inconnu</span>
+        </div>
+      </div>
+    </div>
+
+    <h3 id="loops">Boucle et état d’itération</h3>
+    <p>
+      <code comp:raw="true">comp:each="item : ${items}"</code> répète l’élément pour chaque valeur de la collection.
+      La variable locale <code>item</code> contient la valeur courante ; son état est disponible
+      sous le nom <code>itemState</code> par défaut.
+      <code comp:raw="true">comp:each="item,state : ${items}"</code> permet de nommer cet état <code>state</code>.
+      <code>index</code> commence à 0 et <code>count</code> à 1 ;
+      <code>first</code>, <code>last</code>, <code>odd</code> et <code>even</code> décrivent l’itération.
+    </p>
+    <div class="examples">
+      <div class="example">
+        <pre class="raw-demo"><code comp:raw="true">&lt;ul&gt;
+  &lt;li comp:each="item : ${items}"
+      comp:text="${itemState.count + '. ' + item}"&gt;élément&lt;/li&gt;
+&lt;/ul&gt;</code></pre>
+        <div class="result">
+          <ul class="iteration-grid">
+            <li comp:each="item : ${items}"
+                comp:text="${itemState.count + '. ' + item}">élément</li>
+          </ul>
+        </div>
+      </div>
+      <div class="example">
+        <pre class="raw-demo"><code comp:raw="true">&lt;ul&gt;
+  &lt;li comp:each="item,state : ${items}"
+      comp:class-odd="${state.odd}"
+      comp:attr-data-index="${state.index}"&gt;
+    &lt;strong comp:text="${item}"&gt;élément&lt;/strong&gt;
+    &lt;span comp:text="${'index=' + state.index
+      + ', count=' + state.count
+      + ', first=' + state.first
+      + ', last=' + state.last
+      + ', odd=' + state.odd
+      + ', even=' + state.even}"&gt;état&lt;/span&gt;
+  &lt;/li&gt;
+&lt;/ul&gt;</code></pre>
+        <div class="result">
+          <ul class="iteration-grid">
+            <li comp:each="item,state : ${items}"
+                comp:class-odd="${state.odd}"
+                comp:attr-data-index="${state.index}">
+              <strong comp:text="${item}">élément</strong>
+              <span comp:text="${'index=' + state.index
+                + ', count=' + state.count
+                + ', first=' + state.first
+                + ', last=' + state.last
+                + ', odd=' + state.odd
+                + ', even=' + state.even}">état</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </comp:content-panel>
+  </div>
+
+  <div id="i18n">
+  <comp:content-panel title="#{syntax.i18n.title}" eyebrow="#{syntax.i18n.eyebrow}">
+    <comp:fill slot="actions">
+      <a href="/syntax?lang=fr">FR</a>
+      <span> · </span>
+      <a href="/syntax?lang=en">EN</a>
+    </comp:fill>
+
+    <p comp:text="#{syntax.i18n.description}">Description localisée</p>
+    <div class="examples">
+      <div class="example">
+        <code comp:raw="true">#{syntax.i18n.title}</code>
+        <span class="result" comp:text="#{syntax.i18n.title}">Titre localisé</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">#{syntax.i18n.welcome(${profile.name})}</code>
+        <span class="result" comp:text="#{syntax.i18n.welcome(${profile.name})}">Bienvenue</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">#{syntax.i18n.count(${items.size()})}</code>
+        <span class="result" comp:text="#{syntax.i18n.count(${items.size()})}">Nombre d’éléments</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">title="#{syntax.i18n.tooltip}"</code>
+        <span class="result" title="#{syntax.i18n.tooltip}">message dans un attribut HTML</span>
+      </div>
+    </div>
+  </comp:content-panel>
+  </div>
+
+  <div id="security">
+  <comp:content-panel title="Échappement et URL" eyebrow="Sécurité">
+    <div class="examples">
+      <div class="example">
+        <code comp:raw="true">comp:text="${unsafeHtml}"</code>
+        <span class="result" comp:text="${unsafeHtml}">HTML échappé, Aucune exécution js, ni html interprété</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">comp:utext="${trustedHtml}"</code>
+        <span class="result trusted" comp:utext="${trustedHtml}">HTML de confiance</span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">href="@{safeUrl}"</code>
+        <span class="result"><a href="@{safeUrl}">URL construite et échappée</a></span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">href="@{dangerousUrl}"</code>
+        <span class="result"><a href="@{dangerousUrl}">Le schéma dangereux devient #</a></span>
+      </div>
+      <div class="example">
+        <code comp:raw="true">comp:raw="true"</code>
+        <pre class="result raw-demo" comp:raw="true">${profile.name} n’est pas évalué dans ce bloc.</pre>
+      </div>
+    </div>
+  </comp:content-panel>
+  </div>
+
+  <div id="components">
+  <comp:content-panel title="Composants et slots" eyebrow="Composition">
+    <comp:fill slot="actions">
+      <comp:status-badge label="fill du slot actions" tone="info"></comp:status-badge>
+    </comp:fill>
+
+    <div class="slot-demo">
+      <strong>Contenu implicite du slot default</strong>
+      <p>
+        Ce bloc est un enfant ordinaire de <code>content-panel</code> : il remplace le fallback
+        du slot <code>default</code>. Le badge dans l’en-tête provient du
+        <code>comp:fill slot="actions"</code>.
+      </p>
+    </div>
+  </comp:content-panel>
+  </div>
+
+  <comp:content-panel title="Fallback des slots">
+    <div class="slot-demo">
+      Ce panneau ne fournit aucun <code>fill</code> pour <code>actions</code> :
+      le texte « Aucune action » défini dans le composant reste visible.
+    </div>
+  </comp:content-panel>
+</main>
+</body>
+</html>

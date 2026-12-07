@@ -1,0 +1,6 @@
+<section comp:with="first=${products[0]}">
+  <p comp:if="${products.size()}"
+     comp:text="${first.label(first.name) + ' / ' + (first.name == 'x' ? 'x' : 'y')}"></p>
+  <p>#{catalog.summary(${products.size()})}</p>
+  <comp:product-card product="${first}"></comp:product-card>
+</section>

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fr" xmlns:comp="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8">
+  <title>Tableau de bord Harmonia</title>
+</head>
+<body>
+  <header>
+    <div>
+      <h1 comp:text="${store.name}">Nom de la boutique</h1>
+      <p comp:text="${'Bonjour ' + user.name + ' — ' + user.role}">Utilisateur</p>
+    </div>
+    <span comp:class-production="${store.environment == 'production'}"
+          comp:text="${store.environment}">environnement</span>
+  </header>
+
+  <aside role="alert" comp:if="${hasAlerts}">
+    Une commande nécessite votre attention.
+  </aside>
+
+  <section aria-labelledby="summary-title">
+    <h2 id="summary-title">Résumé</h2>
+    <div comp:each="stat : ${stats}" comp:attr-data-position="${statState.count}">
+      <strong comp:text="${stat.value}">0</strong>
+      <span comp:text="${stat.label}">Statistique</span>
+    </div>
+  </section>
+
+  <section comp:with="visibleOrders=${orders}">
+    <div>
+      <h2>Dernières commandes</h2>
+      <a href="@{ordersUrl}">Rafraîchir seulement la liste</a>
+    </div>
+    <div>
+      <table>
+        <thead>
+        <tr><th>Numéro</th><th>Client</th><th>Total</th><th>État</th></tr>
+        </thead>
+        <tbody>
+        <tr comp:each="order : ${visibleOrders}"
+            comp:class-delayed="${order.delayed}"
+            comp:attr-data-order="${order.number}">
+          <td comp:text="${order.number}">H-0000</td>
+          <td comp:text="${order.customer}">Client</td>
+          <td comp:text="${order.total}">0 EUR</td>
+          <td>
+            <strong comp:if="${order.delayed}" comp:text="${order.status}">En retard</strong>
+            <span comp:unless="${order.delayed}" comp:text="${order.status}">Prête</span>
+          </td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</body>
+</html>

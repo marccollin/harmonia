@@ -1,0 +1,6 @@
+component=fixtures:card
+registry=1.0
+template=digest
+parameters=title
+slots=header,default
+locale=

@@ -1,0 +1,21 @@
+<div class="app-shell">
+  <header>
+    <comp:slot name="header">
+      <h1>Application Harmonia</h1>
+    </comp:slot>
+    <p>
+      <strong comp:text="${user.name}">Utilisateur</strong>
+      <span comp:text="${user.role}">Rôle</span>
+    </p>
+  </header>
+  <div class="app-layout">
+    <aside>
+      <comp:slot name="sidebar">
+        <p>Aucune navigation</p>
+      </comp:slot>
+    </aside>
+    <main>
+      <comp:slot name="default"></comp:slot>
+    </main>
+  </div>
+</div>

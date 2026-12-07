@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="fr" xmlns:comp="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Boutique à composants Harmonia</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+      color: #1d2939;
+      background: #f4f7fb;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    a { color: #175cd3; }
+    button, .button {
+      border: 0;
+      border-radius: .65rem;
+      padding: .65rem .9rem;
+      background: #175cd3;
+      color: white;
+      font: inherit;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .button.secondary { background: #eef4ff; color: #1849a9; }
+    .app-shell > header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 2rem;
+      padding: 1.5rem 2rem;
+      background: #101828;
+      color: white;
+    }
+    .app-shell > header h1, .app-shell > header p { margin: 0; }
+    .app-shell > header > p { display: grid; text-align: right; }
+    .app-shell > header span { color: #98a2b3; font-size: .85rem; }
+    .app-layout { display: grid; grid-template-columns: 15rem minmax(0, 1fr); min-height: calc(100vh - 90px); }
+    .app-layout > aside { padding: 2rem 1rem; background: white; border-right: 1px solid #e4e7ec; }
+    .app-layout > main { width: 100%; max-width: 90rem; padding: 2rem; overflow: hidden; }
+    nav ul { display: grid; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+    nav a { display: block; padding: .7rem .8rem; border-radius: .6rem; color: #344054; text-decoration: none; }
+    nav .active a { background: #eef4ff; color: #1849a9; font-weight: 700; }
+    .hero { margin-bottom: 1.5rem; }
+    .hero h1 { margin: 0 0 .4rem; font-size: clamp(2rem, 5vw, 3.5rem); letter-spacing: -.04em; }
+    .hero p { max-width: 55rem; margin: 0; color: #475467; font-size: 1.1rem; line-height: 1.6; }
+    .alert-banner {
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+      margin: 1.5rem 0;
+      padding: 1rem 1.2rem;
+      border: 1px solid #fedf89;
+      border-radius: .8rem;
+      background: #fffaeb;
+    }
+    .alert-banner p { margin: .25rem 0 0; }
+    .alert-banner button { align-self: start; padding: .2rem .55rem; background: transparent; color: #93370d; font-size: 1.2rem; }
+    .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+    .metric-card { display: grid; gap: .6rem; min-height: 8rem; padding: 1.2rem; border: 1px solid #e4e7ec; border-radius: .9rem; background: white; box-shadow: 0 1px 2px #1018280d; }
+    .metric-card strong { font-size: 1.75rem; }
+    .metric-card[data-tone="positive"] { border-top: .3rem solid #12b76a; }
+    .metric-card[data-tone="warning"] { border-top: .3rem solid #f79009; }
+    .metric-card[data-tone="info"] { border-top: .3rem solid #2e90fa; }
+    .metric-label, .muted { color: #667085; }
+    .catalog-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr); gap: 1.25rem; margin-top: 1.25rem; }
+    .content-panel { border: 1px solid #e4e7ec; border-radius: 1rem; background: white; overflow: hidden; }
+    .panel-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.2rem 1.4rem; border-bottom: 1px solid #eaecf0; }
+    .panel-header h2 { margin: .2rem 0 0; }
+    .panel-content { padding: 1.4rem; }
+    .panel-actions { white-space: nowrap; }
+    .eyebrow { color: #175cd3; font-size: .75rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+    .product-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+    .product-card { display: flex; flex-direction: column; gap: .8rem; padding: 1rem; border: 1px solid #e4e7ec; border-radius: .8rem; }
+    .product-card.low-stock { border-color: #fdb022; background: #fffcf5; }
+    .product-card h3, .product-card p { margin: 0; }
+    .product-card p { min-height: 3rem; color: #667085; line-height: 1.45; }
+    .product-card-header, .product-card-footer { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+    .product-card-footer span { color: #667085; font-size: .85rem; }
+    .product-sku { color: #667085; font-family: ui-monospace, monospace; font-size: .8rem; }
+    .status-badge { display: inline-flex; border-radius: 999px; padding: .25rem .55rem; background: #ecfdf3; color: #027a48; font-size: .75rem; font-weight: 800; }
+    .status-badge[data-tone="danger"] { background: #fef3f2; color: #b42318; }
+    .status-badge[data-tone="info"] { background: #eff8ff; color: #175cd3; }
+    .status-badge[data-tone="warning"] { background: #fffaeb; color: #b54708; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: .8rem; border-bottom: 1px solid #eaecf0; text-align: left; }
+    th { color: #667085; font-size: .75rem; text-transform: uppercase; }
+    tr.delayed { background: #fffbfa; }
+    .timeline { display: grid; gap: 1rem; margin: 0; padding: 0; list-style: none; }
+    .timeline li { display: grid; grid-template-columns: 1rem 1fr; gap: .8rem; }
+    .timeline-marker { width: .7rem; height: .7rem; margin-top: .35rem; border-radius: 50%; background: #2e90fa; box-shadow: 0 0 0 .25rem #eff8ff; }
+    .timeline li[data-tone="success"] .timeline-marker { background: #12b76a; box-shadow: 0 0 0 .25rem #ecfdf3; }
+    .timeline li[data-tone="warning"] .timeline-marker { background: #f79009; box-shadow: 0 0 0 .25rem #fffaeb; }
+    .timeline p, .timeline time { margin: .2rem 0 0; color: #667085; font-size: .9rem; }
+    .feature-list { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.5rem 0 0; padding: 0; list-style: none; }
+    .feature-list li { border-radius: 999px; padding: .4rem .7rem; background: #eef4ff; color: #1849a9; font-size: .8rem; font-weight: 700; }
+    .feature-list a { color: inherit; text-decoration: none; }
+    .feature-list li:hover { background: #d8e6ff; }
+    @media (max-width: 1050px) {
+      .metrics, .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .catalog-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 700px) {
+      .app-layout { grid-template-columns: 1fr; }
+      .app-layout > aside { display: none; }
+      .app-layout > main { padding: 1rem; }
+      .metrics, .product-grid { grid-template-columns: 1fr; }
+      .app-shell > header { align-items: start; padding: 1rem; }
+    }
+  </style>
+</head>
+<body>
+  <comp:app-shell user="${user}">
+    <comp:fill slot="header">
+      <div>
+        <h1>Centre des opérations</h1>
+        <p comp:text="${'Connectée comme ' + user.name}">Utilisateur</p>
+      </div>
+    </comp:fill>
+
+    <comp:fill slot="sidebar">
+      <nav aria-label="Navigation principale">
+        <ul>
+          <li comp:each="item : ${navigation}" comp:class-active="${itemState.first}">
+            <a comp:attr-href="${'#' + item.id}" comp:attr-data-view="${item.id}" comp:text="${item.label}">Section</a>
+          </li>
+        </ul>
+      </nav>
+    </comp:fill>
+
+    <div data-view-panel="overview">
+    <section class="hero">
+      <h1>Catalogue de composants</h1>
+      <p>
+        Un exemple Spring Boot complet montrant la composition, les contrats typés,
+        les slots, les valeurs par défaut et le rendu de fragments côté serveur.
+      </p>
+      <ul class="feature-list">
+        <li><a href="/syntax#loops">Boucles et états d’itération</a></li>
+        <li><a href="/syntax#conditions">Conditions</a></li>
+        <li><a href="/syntax#dynamic-attributes">Attributs dynamiques</a></li>
+        <li><a href="/syntax#components">Composition imbriquée</a></li>
+        <li><a href="/syntax#components">Rendu isolé</a></li>
+        <li><a href="/syntax#security">Échappement HTML</a></li>
+      </ul>
+    </section>
+
+    <comp:alert-banner message="${alert.message}" tone="${alert.tone}" dismissible="${alert.dismissible}">
+    </comp:alert-banner>
+
+    <comp:content-panel title="Indicateurs" eyebrow="Données dynamiques">
+      <comp:fill slot="actions">
+        <button type="button">Exporter</button>
+      </comp:fill>
+      <div class="metrics">
+        <div comp:each="metric : ${metrics}">
+          <comp:metric-card label="${metric.label}"
+                            value="${metric.value}"
+                            tone="${metric.tone}"></comp:metric-card>
+        </div>
+      </div>
+    </comp:content-panel>
+
+    <comp:content-panel title="Activité récente">
+      <comp:activity-timeline activities="${activities}"></comp:activity-timeline>
+    </comp:content-panel>
+    </div>
+
+    <div data-view-panel="catalog" hidden>
+      <comp:content-panel title="Catalogue" eyebrow="Modèles Java typés">
+        <comp:fill slot="actions">
+          <a class="button secondary" href="#orders">Voir les commandes</a>
+        </comp:fill>
+        <div class="product-grid">
+          <div comp:each="product : ${products}">
+            <comp:product-card product="${product}"></comp:product-card>
+          </div>
+        </div>
+      </comp:content-panel>
+    </div>
+
+    <div class="catalog-grid" data-view-panel="orders" id="orders" hidden>
+      <comp:content-panel title="Commandes récentes" eyebrow="Composants imbriqués">
+        <table>
+          <thead>
+          <tr><th>Commande</th><th>Client</th><th>Total</th><th>État</th><th></th></tr>
+          </thead>
+          <tbody comp:each="order : ${orders}">
+            <comp:order-row order="${order}"></comp:order-row>
+          </tbody>
+        </table>
+      </comp:content-panel>
+
+      <comp:content-panel title="Slot avec fallback">
+        <p>
+          Ce panneau ne fournit pas le slot <code>actions</code> : son contenu par défaut
+          est donc affiché automatiquement.
+        </p>
+      </comp:content-panel>
+    </div>
+
+    <div data-view-panel="customers" hidden>
+      <comp:content-panel title="Clients" eyebrow="Déduits des commandes">
+        <ul>
+          <li comp:each="order : ${orders}" comp:text="${order.customer}">Client</li>
+        </ul>
+      </comp:content-panel>
+    </div>
+  </comp:app-shell>
+  <script>
+    (function () {
+      var panels = document.querySelectorAll('[data-view-panel]');
+      var links = document.querySelectorAll('a[data-view]');
+      function show(view) {
+        var known = false;
+        panels.forEach(function (panel) {
+          if (panel.dataset.viewPanel === view) { known = true; }
+        });
+        if (!known) { view = 'overview'; }
+        panels.forEach(function (panel) { panel.hidden = panel.dataset.viewPanel !== view; });
+        links.forEach(function (link) {
+          link.parentElement.classList.toggle('active', link.dataset.view === view);
+        });
+      }
+      function current() { return location.hash.replace('#', ''); }
+      window.addEventListener('hashchange', function () { show(current()); });
+      show(current());
+    })();
+  </script>
+</body>
+</html>
