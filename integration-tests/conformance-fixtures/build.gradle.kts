@@ -8,7 +8,7 @@ dependencies {
     testImplementation(project(":harmonia-testkit"))
     testImplementation(project(":harmonia-gradle-plugin"))
     testImplementation(project(":harmonia-spring-boot-starter"))
-    testImplementation(project(":harmonia-quarkus:runtime"))
+    testImplementation(project(":harmonia-quarkus-runtime"))
     testImplementation(project(":harmonia-micronaut"))
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.bundles.junit)

@@ -1,6 +1,6 @@
 plugins {
     application
-    id("dev.harmonia")
+    id("io.github.marccollin.harmonia")
     id("gg.jte.gradle") version "3.2.1"
 }
 

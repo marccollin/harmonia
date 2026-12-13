@@ -34,8 +34,8 @@ include(
     "harmonia-gradle-plugin",
     "harmonia-forms",
     "harmonia-spring-boot-starter",
-    "harmonia-quarkus:runtime",
-    "harmonia-quarkus:deployment",
+    "harmonia-quarkus-runtime",
+    "harmonia-quarkus-deployment",
     "harmonia-micronaut",
     "harmonia-testkit",
     "integration-tests:conformance-fixtures",
@@ -53,3 +53,6 @@ include(
     "samples:micronaut",
     "benchmarks:spring-boot",
 )
+
+project(":harmonia-quarkus-runtime").projectDir = file("harmonia-quarkus/runtime")
+project(":harmonia-quarkus-deployment").projectDir = file("harmonia-quarkus/deployment")

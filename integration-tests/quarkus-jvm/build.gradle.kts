@@ -4,8 +4,8 @@ plugins {
 }
 
 dependencies {
-    testImplementation(project(":harmonia-quarkus:runtime"))
-    testImplementation(project(":harmonia-quarkus:deployment"))
+    testImplementation(project(":harmonia-quarkus-runtime"))
+    testImplementation(project(":harmonia-quarkus-deployment"))
     testImplementation(project(":harmonia-testkit"))
     testImplementation(project(":integration-tests:conformance-fixtures"))
     testImplementation(enforcedPlatform(libs.quarkus.bom))
