@@ -29,7 +29,7 @@ subprojects {
 gradlePlugin {
     plugins {
         create("harmonia") {
-            id = "dev.harmonia"
+            id = "io.github.marccollin.harmonia"
             implementationClass = "dev.harmonia.gradle.HarmoniaPlugin"
         }
     }

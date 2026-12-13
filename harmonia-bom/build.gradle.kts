@@ -14,7 +14,7 @@ dependencies {
         api(project(":harmonia-processor"))
         api(project(":harmonia-forms"))
         api(project(":harmonia-spring-boot-starter"))
-        api(project(":harmonia-quarkus:runtime"))
+        api(project(":harmonia-quarkus-runtime"))
         api(project(":harmonia-micronaut"))
     }
 }
