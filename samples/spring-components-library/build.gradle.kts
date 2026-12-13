@@ -1,6 +1,6 @@
 plugins {
     `java-library`
-    id("dev.harmonia")
+    id("io.github.marccollin.harmonia")
 }
 
 dependencies {
