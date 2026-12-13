@@ -4,7 +4,7 @@ plugins {
 
 dependencies {
     implementation(project(":harmonia-quarkus-runtime"))
-    implementation(enforcedPlatform(libs.quarkus.bom))
+    implementation(platform(libs.quarkus.bom))
     implementation(libs.quarkus.core.deployment)
     implementation(libs.quarkus.arc.deployment)
     testImplementation(project(":harmonia-testkit"))
