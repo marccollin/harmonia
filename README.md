@@ -1,5 +1,7 @@
 # Harmonia
 
+[![Maven Central](https://img.shields.io/maven-central/v/io.github.marccollin/harmonia-core)](https://central.sonatype.com/artifact/io.github.marccollin/harmonia-core)
+
 **Component-based HTML templates for Java, with build-time type checking and familiar
 Thymeleaf-style syntax.**
 
@@ -164,9 +166,53 @@ unescaped markup and must only receive trusted or application-sanitized content.
 [template reference](docs/reference.md), [security guide](docs/security.md) and
 [Thymeleaf migration guide](docs/thymeleaf-migration.md).
 
+## Installation
+
+Harmonia is published on [Maven Central](https://central.sonatype.com/namespace/io.github.marccollin)
+under the `io.github.marccollin` group. Import the BOM to keep all modules aligned, then add the
+adapter for your framework (`harmonia-spring-boot-starter`, `harmonia-quarkus-runtime` or
+`harmonia-micronaut`), the annotation processor and the Gradle plugin:
+
+```kotlin
+plugins {
+    java
+    id("io.github.marccollin.harmonia") version "0.1.0"
+}
+
+dependencies {
+    implementation(platform("io.github.marccollin:harmonia-bom:0.1.0"))
+    implementation("io.github.marccollin:harmonia-api")
+    implementation("io.github.marccollin:harmonia-spring-boot-starter")
+    annotationProcessor("io.github.marccollin:harmonia-processor")
+}
+
+harmonia {
+    moduleId.set("com.example:my-app")
+    templateRoots.set(listOf("src/main/resources"))
+}
+```
+
+The same artifacts are available with Maven:
+
+```xml
+<dependencyManagement>
+  <dependencies>
+    <dependency>
+      <groupId>io.github.marccollin</groupId>
+      <artifactId>harmonia-bom</artifactId>
+      <version>0.1.0</version>
+      <type>pom</type>
+      <scope>import</scope>
+    </dependency>
+  </dependencies>
+</dependencyManagement>
+```
+
+The API may change before 1.0.0. See the [Gradle guide](docs/gradle.md) for the full setup.
+
 ## Try it
 
-From the repository root, start the Spring Boot component-store sample:
+To explore the samples, clone the repository and, from its root, start the Spring Boot component-store sample:
 
 ```shell
 ./gradlew -PwithThim=false :samples:spring-components:run
