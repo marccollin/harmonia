@@ -11,7 +11,7 @@ tasks.withType<JavaCompile>().configureEach {
 
 dependencies {
     api(project(":harmonia-core"))
-    implementation(enforcedPlatform(libs.quarkus.bom))
+    implementation(platform(libs.quarkus.bom))
     implementation(libs.quarkus.arc)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.bundles.junit)
