@@ -7,10 +7,18 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import org.springframework.core.Ordered;
 import org.springframework.web.servlet.View;
 import org.springframework.web.servlet.ViewResolver;
 
-public final class HarmoniaViewResolver implements ViewResolver {
+public final class HarmoniaViewResolver implements ViewResolver, Ordered {
+
+    /** Runs before BeanNameViewResolver and InternalResourceViewResolver so other resolvers still work. */
+    @Override
+    public int getOrder() {
+        return Ordered.LOWEST_PRECEDENCE - 20;
+    }
+
     private final TemplateEngine engine;
     private final MessageResolver messages;
     private final String prefix;

@@ -14,7 +14,6 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ImportRuntimeHints;
 import org.springframework.context.MessageSource;
-import org.springframework.web.servlet.ViewResolver;
 
 @AutoConfiguration
 @ConditionalOnClass(TemplateEngine.class)
@@ -46,7 +45,7 @@ public class HarmoniaAutoConfiguration {
 
     @Bean
     @ConditionalOnBean(TemplateEngine.class)
-    @ConditionalOnMissingBean(ViewResolver.class)
+    @ConditionalOnMissingBean(HarmoniaViewResolver.class)
     HarmoniaViewResolver harmoniaViewResolver(
             TemplateEngine engine, MessageResolver messageResolver, HarmoniaViewProperties viewProperties) {
         return new HarmoniaViewResolver(engine, messageResolver, viewProperties.getPrefix());
