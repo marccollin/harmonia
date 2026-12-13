@@ -1,6 +1,6 @@
 plugins {
     id("java")
-    id("dev.harmonia")
+    id("io.github.marccollin.harmonia")
 }
 
 group = "example"

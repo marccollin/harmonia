@@ -7,10 +7,59 @@ import org.gradle.jvm.toolchain.JavaLanguageVersion
 
 plugins {
     base
+    id("com.vanniktech.maven.publish") version "0.34.0" apply false
 }
 
-group = "dev.harmonia"
-version = "0.1.0-SNAPSHOT"
+group = "io.github.marccollin"
+version = "0.1.0"
+
+val publishedModules = mapOf(
+    ":harmonia-bom" to Triple("harmonia-bom", "Harmonia BOM", "Bill of materials aligning all Harmonia module versions."),
+    ":harmonia-api" to Triple("harmonia-api", "Harmonia API", "Annotations and contracts for Harmonia typed HTML components."),
+    ":harmonia-core" to Triple("harmonia-core", "Harmonia Core", "Framework-neutral template engine and runtime for Harmonia."),
+    ":harmonia-processor" to Triple("harmonia-processor", "Harmonia Processor", "Annotation processor generating Harmonia component registries and accessors."),
+    ":harmonia-forms" to Triple("harmonia-forms", "Harmonia Forms", "Form components for Harmonia."),
+    ":harmonia-gradle-plugin" to Triple("harmonia-gradle-plugin", "Harmonia Gradle Plugin", "Gradle plugin validating Harmonia templates at build time."),
+    ":harmonia-spring-boot-starter" to Triple("harmonia-spring-boot-starter", "Harmonia Spring Boot Starter", "Spring Boot integration for Harmonia."),
+    ":harmonia-quarkus-runtime" to Triple("harmonia-quarkus-runtime", "Harmonia Quarkus Runtime", "Quarkus extension runtime for Harmonia."),
+    ":harmonia-quarkus-deployment" to Triple("harmonia-quarkus-deployment", "Harmonia Quarkus Deployment", "Quarkus extension deployment module for Harmonia."),
+    ":harmonia-micronaut" to Triple("harmonia-micronaut", "Harmonia Micronaut", "Micronaut integration for Harmonia."),
+    ":harmonia-testkit" to Triple("harmonia-testkit", "Harmonia Testkit", "Testing utilities for Harmonia components."),
+)
+
+publishedModules.forEach { (path, info) ->
+    project(path) {
+        apply(plugin = "com.vanniktech.maven.publish")
+        extensions.configure<com.vanniktech.maven.publish.MavenPublishBaseExtension> {
+            publishToMavenCentral()
+            signAllPublications()
+            coordinates(rootProject.group.toString(), info.first, rootProject.version.toString())
+            pom {
+                name.set(info.second)
+                description.set(info.third)
+                url.set("https://github.com/marccollin/harmonia")
+                licenses {
+                    license {
+                        name.set("The Apache License, Version 2.0")
+                        url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+                    }
+                }
+                developers {
+                    developer {
+                        id.set("marccollin")
+                        name.set("Marc Collin")
+                        url.set("https://github.com/marccollin")
+                    }
+                }
+                scm {
+                    url.set("https://github.com/marccollin/harmonia")
+                    connection.set("scm:git:git://github.com/marccollin/harmonia.git")
+                    developerConnection.set("scm:git:ssh://git@github.com/marccollin/harmonia.git")
+                }
+            }
+        }
+    }
+}
 
 subprojects {
     group = rootProject.group
@@ -27,8 +76,6 @@ subprojects {
             toolchain {
                 languageVersion = JavaLanguageVersion.of(17)
             }
-            withSourcesJar()
-            withJavadocJar()
         }
 
         tasks.withType<JavaCompile>().configureEach {
