@@ -176,21 +176,21 @@ adapter for your framework (`harmonia-spring-boot-starter`, `harmonia-quarkus-ru
 ```kotlin
 plugins {
     java
-    id("io.github.marccollin.harmonia") version "0.1.0"
+    id("io.github.marccollin.harmonia") version "0.2.0"
 }
 
 dependencies {
-    implementation(platform("io.github.marccollin:harmonia-bom:0.1.0"))
+    implementation(platform("io.github.marccollin:harmonia-bom:0.2.0"))
+    annotationProcessor(platform("io.github.marccollin:harmonia-bom:0.2.0"))
     implementation("io.github.marccollin:harmonia-api")
     implementation("io.github.marccollin:harmonia-spring-boot-starter")
     annotationProcessor("io.github.marccollin:harmonia-processor")
 }
-
-harmonia {
-    moduleId.set("com.example:my-app")
-    templateRoots.set(listOf("src/main/resources"))
-}
 ```
+
+`moduleId` defaults to `group:name` and `templateRoots` to `src/main/resources`; override them in a
+`harmonia { }` block only when needed. For a step-by-step setup, see
+[Getting started](docs/getting-started.md).
 
 The same artifacts are available with Maven:
 
@@ -200,7 +200,7 @@ The same artifacts are available with Maven:
     <dependency>
       <groupId>io.github.marccollin</groupId>
       <artifactId>harmonia-bom</artifactId>
-      <version>0.1.0</version>
+      <version>0.2.0</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -255,6 +255,7 @@ covered in the [Spring Boot](docs/spring.md), [Quarkus](docs/quarkus.md) and
 
 | Guide | Topics |
 |---|---|
+| [Getting started](docs/getting-started.md) | From an empty Spring Boot project to a rendered component. |
 | [Technical reference](docs/technical-reference.md) | End-to-end build and rendering lifecycle. |
 | [Core](harmonia-core/README.md) | Parsing, validation, execution and contributor guidance. |
 | [Processor](harmonia-processor/README.md) | Annotation processing and generated accessors and metadata. |
