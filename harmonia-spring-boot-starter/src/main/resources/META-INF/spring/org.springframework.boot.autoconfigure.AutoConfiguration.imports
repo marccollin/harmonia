@@ -1,1 +1,3 @@
 dev.harmonia.spring.HarmoniaAutoConfiguration
+dev.harmonia.spring.HarmoniaWebMvcAutoConfiguration
+dev.harmonia.spring.HarmoniaWebFluxAutoConfiguration

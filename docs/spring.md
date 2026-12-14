@@ -56,6 +56,38 @@ Spring AOT receives exact template resource hints from the direct registry. Norm
 accessors are generated and need no reflection configuration. See [native image](native-image.md)
 for the explicit fallback boundary.
 
+## Spring WebFlux
+
+In a reactive web application the starter registers a WebFlux `ViewResolver` with the same view
+names and `spring.harmonia.prefix` as Spring MVC. The starter does not pull in either web stack:
+add `spring-boot-starter-web` (MVC) or `spring-boot-starter-webflux` (WebFlux) yourself.
+
+```java
+@GetMapping("/")
+Mono<String> home(Model model) {
+  model.addAttribute("user", userService.current()); // Mono<User> is resolved before rendering
+  return Mono.just("home");
+}
+```
+
+`Mono`, `Flux` and `CompletionStage` model attributes are resolved by WebFlux before the template
+renders. Rendering itself stays synchronous and runs on a bounded elastic thread, so the event loop
+is never blocked.
+
+By default the whole page is rendered before anything is written, so a rendering failure produces a
+normal error response. Opt in to chunked output with:
+
+```properties
+spring.harmonia.streaming=true
+spring.harmonia.chunk-size=8192
+```
+
+In streaming mode, markup is written every `chunk-size` characters. A failure before the first
+chunk is still a normal error response. A failure after the first chunk cannot change the status
+code anymore: the response stream is terminated and the error is logged, which the client sees as a
+truncated page. Chunks are written as the template renders, not as asynchronous data arrives; the
+engine does not suspend a render while waiting for data.
+
 For static expression validation of full views, declare a public framework-neutral model:
 
 ```java

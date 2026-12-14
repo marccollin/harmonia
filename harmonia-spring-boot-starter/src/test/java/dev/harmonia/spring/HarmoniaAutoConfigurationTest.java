@@ -1,5 +1,6 @@
 package dev.harmonia.spring;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
@@ -34,6 +35,17 @@ final class HarmoniaAutoConfigurationTest {
         runner.withUserConfiguration(CustomRegistryConfiguration.class).run(context -> {
             assertSame(CustomRegistryConfiguration.REGISTRY, context.getBean(ComponentRegistry.class));
         });
+    }
+
+    @Test
+    void registers_the_reactive_view_resolver_only_in_reactive_web_applications() {
+        new org.springframework.boot.test.context.runner.ReactiveWebApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(
+                        HarmoniaAutoConfiguration.class, HarmoniaWebFluxAutoConfiguration.class))
+                .run(context -> assertNotNull(context.getBean(HarmoniaReactiveViewResolver.class)));
+
+        runner.withConfiguration(AutoConfigurations.of(HarmoniaWebFluxAutoConfiguration.class))
+                .run(context -> assertEquals(0, context.getBeansOfType(HarmoniaReactiveViewResolver.class).size()));
     }
 
     @Configuration(proxyBeanMethods = false)

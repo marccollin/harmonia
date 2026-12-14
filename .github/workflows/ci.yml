@@ -76,7 +76,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [spring-jvm, quarkus-jvm, micronaut-jvm]
+        project: [spring-jvm, spring-webflux-jvm, quarkus-jvm, micronaut-jvm]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

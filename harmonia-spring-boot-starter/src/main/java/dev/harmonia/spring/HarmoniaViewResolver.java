@@ -43,27 +43,11 @@ public final class HarmoniaViewResolver implements ViewResolver, Ordered {
     }
 
     private String templatePath(String viewName) {
-        if (viewName.endsWith(".html")) {
-            return viewName;
-        }
-        return prefix + viewName + ".html";
+        return TemplatePaths.templatePath(prefix, viewName);
     }
 
     private static String normalizePrefix(String prefix) {
-        if (prefix == null) {
-            throw new IllegalArgumentException("Harmonia template prefix must not be null");
-        }
-        String normalized = prefix.trim();
-        if (normalized.startsWith("classpath:")) {
-            normalized = normalized.substring("classpath:".length());
-        }
-        while (normalized.startsWith("/")) {
-            normalized = normalized.substring(1);
-        }
-        if (!normalized.isEmpty() && !normalized.endsWith("/")) {
-            normalized += "/";
-        }
-        return normalized;
+        return TemplatePaths.normalizePrefix(prefix);
     }
 
     private final class HarmoniaView implements View {

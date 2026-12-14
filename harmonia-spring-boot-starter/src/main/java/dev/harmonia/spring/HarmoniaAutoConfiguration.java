@@ -58,14 +58,6 @@ public class HarmoniaAutoConfiguration {
         return new SpringMessageResolver(messageSource);
     }
 
-    @Bean
-    @ConditionalOnBean(TemplateEngine.class)
-    @ConditionalOnMissingBean(HarmoniaViewResolver.class)
-    HarmoniaViewResolver harmoniaViewResolver(
-            TemplateEngine engine, MessageResolver messageResolver, HarmoniaViewProperties viewProperties) {
-        return new HarmoniaViewResolver(engine, messageResolver, viewProperties.getPrefix());
-    }
-
     static final class GeneratedRegistryAvailable implements Condition {
         @Override
         public boolean matches(org.springframework.context.annotation.ConditionContext context,

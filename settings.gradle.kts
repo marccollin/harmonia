@@ -42,6 +42,7 @@ include(
     "harmonia-testkit",
     "integration-tests:conformance-fixtures",
     "integration-tests:spring-jvm",
+    "integration-tests:spring-webflux-jvm",
     "integration-tests:spring-native",
     "integration-tests:quarkus-jvm",
     "integration-tests:quarkus-native",
