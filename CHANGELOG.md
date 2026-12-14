@@ -10,6 +10,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   component. Previously it silently rendered its fallback.
 - Build-time check: forwarding an optional slot into a required slot of a child component is now
   a validation error instead of a render-time failure.
+- Build option `maxDynamicPercent` (Gradle extension and Maven plugin): fails the build with
+  `DYNAMIC_COVERAGE_EXCEEDED` when the share of statically unverified expressions exceeds the
+  threshold. Disabled by default.
 
 ## [0.2.0] - 2026-12-14
 

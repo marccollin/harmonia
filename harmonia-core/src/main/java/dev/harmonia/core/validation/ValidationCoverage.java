@@ -41,6 +41,12 @@ public record ValidationCoverage(
         };
     }
 
+    /** Returns the share of dynamic expressions among all checked expressions, from 0 to 100. */
+    public double dynamicPercent() {
+        int total = validExpressions + invalidExpressions + dynamicExpressions;
+        return total == 0 ? 0 : dynamicExpressions * 100.0 / total;
+    }
+
     /** Formats the expression counts for build logs. */
     public String summary() {
         StringBuilder result = new StringBuilder("Tier 2 coverage: valid=")

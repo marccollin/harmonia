@@ -49,6 +49,12 @@ final class ValidationCoverageTest {
                 coverage.dynamicReasons().keySet().stream().toList());
     }
 
+    @Test
+    void computes_the_dynamic_share_of_checked_expressions() {
+        assertEquals(0, ValidationCoverage.empty().dynamicPercent());
+        assertEquals(25, new ValidationCoverage(2, 1, 1, java.util.Map.of(DynamicReason.OBJECT_TYPE, 1)).dynamicPercent());
+    }
+
     private static ParameterContract parameter(String name, String type) {
         return new ParameterContract(
                 name,

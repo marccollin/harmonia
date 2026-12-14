@@ -55,6 +55,18 @@ final class HarmoniaPluginTier2FunctionalTest {
         assertTrue(failure.getOutput().contains("templates/page.html:1"), failure.getOutput());
     }
 
+    @Test
+    void fails_the_build_when_dynamic_expressions_exceed_the_threshold() throws IOException {
+        Path project = fixture("tier2-dynamic-threshold");
+
+        var allowed = runner(project, "generateHarmoniaRegistrySources", "-PmaxDynamic=100").build();
+        assertTrue(allowed.getOutput().contains("dynamic=1"), allowed.getOutput());
+
+        var failure = runner(project, "generateHarmoniaRegistrySources", "-PmaxDynamic=50").buildAndFail();
+        assertTrue(failure.getOutput().contains("DYNAMIC_COVERAGE_EXCEEDED"), failure.getOutput());
+        assertTrue(failure.getOutput().contains("maximum 50%"), failure.getOutput());
+    }
+
     private static GradleRunner runner(Path project, String... arguments) {
         return GradleRunner.create()
                 .withProjectDir(project.toFile())

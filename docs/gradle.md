@@ -19,3 +19,16 @@ snippets, and `./gradlew frameworkIntegrationTest` for the JVM adapter suites. R
 
 Published API/core runtime paths use only JDK classes. Dependency-policy verification rejects
 external runtime modules there.
+
+## Limiting unverified expressions
+
+By default, expressions that cannot be statically verified (`Object` values, raw maps, ...) are only
+counted in the build log. To fail the build when too many remain, set a maximum percentage:
+
+```kotlin
+harmonia {
+    maxDynamicPercent.set(10)   // 0-100, default 100 (disabled)
+}
+```
+
+The build fails with `DYNAMIC_COVERAGE_EXCEEDED` when the share of dynamic expressions exceeds it.
