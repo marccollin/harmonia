@@ -58,6 +58,33 @@ Unmarked children fill a declared default slot. If no default slot is declared, 
 available as the component's implicit `children`; this rule prevents an implicit child from
 silently competing with an explicit default fill.
 
+### Optional and required slots
+
+Slots are optional by default and may have fallback content. A component marks a slot as required
+with `required="true"`; a required slot cannot have fallback content, and omitting its fill is an
+error.
+
+```html
+<comp:slot name="header">Default header</comp:slot>      <!-- optional, with fallback -->
+<comp:slot name="footer"></comp:slot>                    <!-- optional, empty if omitted -->
+<comp:slot name="title" required="true"></comp:slot>     <!-- required -->
+```
+
+### Forwarding a slot to a child component
+
+A component can pass a slot it received to a child by declaring `comp:slot` inside a `comp:fill`:
+
+```html
+<comp:card>
+  <comp:fill slot="header"><comp:slot name="header"></comp:slot></comp:fill>
+  <comp:fill slot="default"><comp:slot name="default"></comp:slot></comp:fill>
+</comp:card>
+```
+
+The forwarded slot is declared by the enclosing component. If the caller supplied no content for
+it, the child's own fallback applies. If the forwarding slot has fallback content of its own, that
+content is used instead.
+
 ## Isolated rendering
 
 Use the same generated application registry for pages and fragments:

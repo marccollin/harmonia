@@ -33,7 +33,8 @@ public final class ComponentRenderer {
     }
 
     void renderCall(
-            RenderInstruction.Element compiledCall, RenderFrame caller, RenderContext context, Appendable output)
+            RenderInstruction.Element compiledCall, RenderFrame caller, RenderContext context, Appendable output,
+            Map<String, SlotContent> callerSlots)
             throws IOException {
         ElementNode call = compiledCall.target();
         String name = call.name().substring("comp:".length());
@@ -43,7 +44,7 @@ public final class ComponentRenderer {
         if (program == null) throw new RenderingException("Missing component template " + contract.templatePath());
 
         Map<String, Object> parameters = parameters(call, contract, caller, context);
-        Map<String, SlotContent> slots = slots(compiledCall.children(), contract, caller, context);
+        Map<String, SlotContent> slots = slots(compiledCall.children(), contract, caller, context, callerSlots);
         executor.execute(program, context, output, parameters, slots);
     }
 
@@ -72,7 +73,8 @@ public final class ComponentRenderer {
     }
 
     private Map<String, SlotContent> slots(
-            List<RenderInstruction> children, ComponentContract contract, RenderFrame caller, RenderContext context) {
+            List<RenderInstruction> children, ComponentContract contract, RenderFrame caller, RenderContext context,
+            Map<String, SlotContent> callerSlots) {
         Map<String, SlotContent> result = new LinkedHashMap<>();
         List<RenderInstruction> implicit = new java.util.ArrayList<>();
         for (RenderInstruction instruction : children) {
@@ -80,7 +82,11 @@ public final class ComponentRenderer {
                     && compiledFill.target().name().equalsIgnoreCase("comp:fill")) {
                 ElementNode fill = compiledFill.target();
                 String slot = attribute(fill, "slot");
-                if (result.put(slot, content(compiledFill.children(), caller, context)) != null) {
+                if (isEmptyForward(compiledFill.children(), callerSlots)) {
+                    if (result.containsKey(slot)) throw new RenderingException("Duplicate fill " + slot + " for component " + contract.name());
+                    continue;
+                }
+                if (result.put(slot, content(compiledFill.children(), caller, context, callerSlots)) != null) {
                     throw new RenderingException("Duplicate fill " + slot + " for component " + contract.name());
                 }
             } else {
@@ -91,9 +97,9 @@ public final class ComponentRenderer {
         if (!implicit.isEmpty()) {
             if (defaultSlot != null) {
                 if (result.containsKey("default")) throw new RenderingException("Default slot has both fill and implicit children");
-                result.put("default", content(implicit, caller, context));
+                result.put("default", content(implicit, caller, context, callerSlots));
             } else {
-                result.put("children", content(implicit, caller, context));
+                result.put("children", content(implicit, caller, context, callerSlots));
             }
         }
         validateSlots(result, contract);
@@ -132,8 +138,25 @@ public final class ComponentRenderer {
         }
     }
 
-    private SlotContent content(List<RenderInstruction> instructions, RenderFrame caller, RenderContext context) {
-        return output -> executor.renderInstructions(instructions, caller, context, output, Map.of());
+    private SlotContent content(
+            List<RenderInstruction> instructions, RenderFrame caller, RenderContext context, Map<String, SlotContent> callerSlots) {
+        return output -> executor.renderInstructions(instructions, caller, context, output, callerSlots);
+    }
+
+    /** A fill that only forwards a slot the caller did not receive: the child's own fallback applies, as in Vue. */
+    private static boolean isEmptyForward(List<RenderInstruction> instructions, Map<String, SlotContent> callerSlots) {
+        RenderInstruction.Element forwarded = null;
+        for (RenderInstruction instruction : instructions) {
+            if (instruction instanceof RenderInstruction.Literal literal && literal.text().isBlank()) continue;
+            if (forwarded != null || !(instruction instanceof RenderInstruction.Element element)
+                    || !element.target().name().equalsIgnoreCase("comp:slot")
+                    || !element.children().stream().allMatch(child -> child instanceof RenderInstruction.Literal literal
+                            && literal.text().isBlank())) {
+                return false;
+            }
+            forwarded = element;
+        }
+        return forwarded != null && !callerSlots.containsKey(attribute(forwarded.target(), "name"));
     }
 
     private Object value(AttributeNode attribute, RenderFrame caller, RenderContext context) {

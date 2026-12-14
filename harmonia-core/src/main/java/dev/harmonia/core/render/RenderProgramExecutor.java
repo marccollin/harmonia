@@ -93,7 +93,7 @@ public final class RenderProgramExecutor {
                     else supplied.render(output);
                 } else if (element.name().startsWith("comp:") && !element.name().equalsIgnoreCase("comp:fill")) {
                     if (componentRenderer == null) throw new RenderingException("Component rendering is unavailable");
-                    componentRenderer.renderCall(compiledElement, frame, context, output);
+                    componentRenderer.renderCall(compiledElement, frame, context, output, slots);
                 } else {
                     renderElement(compiledElement, frame, context, output, false, slots);
                 }

@@ -36,6 +36,25 @@ final class ComponentRenderingTest {
     }
 
     @Test
+    void forwards_received_slots_to_a_child_component() {
+        ComponentContract card = new ComponentContract("card", "example.Card", "card.html", "digest",
+                List.of(), List.of(new SlotContract("header", false, true), new SlotContract("default", false, true)), List.of());
+        ComponentContract layout = new ComponentContract("layout", "example.Layout", "layout.html", "digest",
+                List.of(), List.of(new SlotContract("header", false, false), new SlotContract("default", false, false)), List.of());
+        HarmoniaTemplateEngine engine = engine(List.of(card, layout), Map.of(
+                "card.html", "<header><comp:slot name=\"header\">child-fallback</comp:slot></header>"
+                        + "<main><comp:slot name=\"default\">empty</comp:slot></main>",
+                "layout.html", "<comp:card><comp:fill slot=\"header\"><comp:slot name=\"header\"></comp:slot></comp:fill>"
+                        + "<comp:fill slot=\"default\"><b><comp:slot name=\"default\"></comp:slot></b></comp:fill></comp:card>",
+                "page.html", "<comp:layout><comp:fill slot=\"header\">H</comp:fill>body</comp:layout>",
+                "bare.html", "<comp:layout></comp:layout>"));
+        assertEquals("<header>H</header><main><b>body</b></main>",
+                engine.renderTemplate("page.html", RenderContext.strict(Map.of())));
+        assertEquals("<header>child-fallback</header><main><b></b></main>",
+                engine.renderTemplate("bare.html", RenderContext.strict(Map.of())));
+    }
+
+    @Test
     void validates_required_slots_and_uses_implicit_children_without_default_slot() {
         ComponentContract panel = new ComponentContract("panel", "example.Panel", "panel.html", "digest",
                 List.of(), List.of(new SlotContract("header", true, false), new SlotContract("children", false, true)), List.of());
@@ -63,12 +82,16 @@ final class ComponentRenderingTest {
     }
 
     private static HarmoniaTemplateEngine engine(ComponentContract contract, Map<String, String> source) {
+        return engine(List.of(contract), source);
+    }
+
+    private static HarmoniaTemplateEngine engine(List<ComponentContract> contracts, Map<String, String> source) {
         Map<String, SourceResource> resources = new java.util.LinkedHashMap<>();
         source.forEach((name, content) -> resources.put(name, SourceResource.of(name, content, ResourceOrigin.APPLICATION, null)));
         ComponentRegistry registry = new ComponentRegistry() {
             @Override public RegistryVersion version() { return new RegistryVersion(1, 0); }
             @Override public String moduleId() { return "test:components"; }
-            @Override public List<ComponentContract> components() { return List.of(contract); }
+            @Override public List<ComponentContract> components() { return contracts; }
             @Override public ModelAccessorRegistry accessors() { return type -> Optional.empty(); }
             @Override public List<String> templateResources() { return List.copyOf(source.keySet()); }
         };
