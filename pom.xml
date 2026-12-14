@@ -20,6 +20,20 @@
     </license>
   </licenses>
 
+  <developers>
+    <developer>
+      <id>marccollin</id>
+      <name>Marc Collin</name>
+      <url>https://github.com/marccollin</url>
+    </developer>
+  </developers>
+
+  <scm>
+    <url>https://github.com/marccollin/harmonia</url>
+    <connection>scm:git:git://github.com/marccollin/harmonia.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/marccollin/harmonia.git</developerConnection>
+  </scm>
+
   <modules>
     <module>harmonia-bom</module>
     <module>harmonia-api</module>
@@ -89,4 +103,79 @@
       </plugins>
     </pluginManagement>
   </build>
+
+  <!--
+    Maven Central publication of the Maven-only artifacts (harmonia-parent and
+    harmonia-maven-plugin). All other modules are published by Gradle.
+    Usage: ./mvnw -Prelease -pl .,harmonia-maven-plugin -am -DskipTests deploy
+  -->
+  <profiles>
+    <profile>
+      <id>release</id>
+      <build>
+        <plugins>
+          <plugin>
+            <artifactId>maven-source-plugin</artifactId>
+            <version>3.3.1</version>
+            <executions>
+              <execution>
+                <id>attach-sources</id>
+                <goals>
+                  <goal>jar-no-fork</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <artifactId>maven-javadoc-plugin</artifactId>
+            <version>3.11.2</version>
+            <configuration>
+              <doclint>none</doclint>
+            </configuration>
+            <executions>
+              <execution>
+                <id>attach-javadocs</id>
+                <goals>
+                  <goal>jar</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <artifactId>maven-gpg-plugin</artifactId>
+            <version>3.2.7</version>
+            <configuration>
+              <bestPractices>true</bestPractices>
+              <signer>bc</signer>
+            </configuration>
+            <executions>
+              <execution>
+                <id>sign-artifacts</id>
+                <phase>verify</phase>
+                <goals>
+                  <goal>sign</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.sonatype.central</groupId>
+            <artifactId>central-publishing-maven-plugin</artifactId>
+            <version>0.7.0</version>
+            <extensions>true</extensions>
+            <configuration>
+              <publishingServerId>central</publishingServerId>
+              <excludeArtifacts>
+                <excludeArtifact>harmonia-bom</excludeArtifact>
+                <excludeArtifact>harmonia-api</excludeArtifact>
+                <excludeArtifact>harmonia-core</excludeArtifact>
+                <excludeArtifact>harmonia-processor</excludeArtifact>
+                <excludeArtifact>harmonia-build-tools</excludeArtifact>
+              </excludeArtifacts>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>
