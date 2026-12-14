@@ -1,11 +1,11 @@
-package dev.harmonia.gradle.diagnostic;
+package dev.harmonia.buildtools;
 
 import dev.harmonia.core.diagnostic.ValidationDiagnostic;
 import dev.harmonia.core.source.SourceSpan;
 import java.util.StringJoiner;
 
 /** Formats only source and contract metadata, never rendered model values. */
-public final class GradleDiagnosticReporter {
+public final class DiagnosticReporter {
     public String format(ValidationDiagnostic diagnostic) {
         SourceSpan span = diagnostic.span();
         StringBuilder result = new StringBuilder()

@@ -1,11 +1,10 @@
-package dev.harmonia.gradle;
+package dev.harmonia.buildtools;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.harmonia.core.diagnostic.DiagnosticCode;
 import dev.harmonia.core.diagnostic.ValidationDiagnostic;
 import dev.harmonia.core.source.SourceSpan;
-import dev.harmonia.gradle.diagnostic.GradleDiagnosticReporter;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -18,7 +17,7 @@ class ValidationDiagnosticTest {
                 DiagnosticCode.COMPONENT_CYCLE, dev.harmonia.core.diagnostic.DiagnosticSeverity.ERROR,
                 "cycle", source, Optional.of("card"), Optional.of("title"), java.util.List.of(related));
 
-        String rendered = new GradleDiagnosticReporter().format(diagnostic);
+        String rendered = new DiagnosticReporter().format(diagnostic);
 
         assertTrue(rendered.contains("templates/page.html:2:3"));
         assertTrue(rendered.contains("component=card"));

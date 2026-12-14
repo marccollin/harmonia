@@ -1,4 +1,4 @@
-package dev.harmonia.gradle.registry;
+package dev.harmonia.buildtools;
 
 import dev.harmonia.api.registry.ComponentContract;
 import dev.harmonia.api.access.StaticMemberContract;
