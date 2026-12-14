@@ -51,6 +51,9 @@ public abstract class GenerateHarmoniaRegistrySources extends DefaultTask {
     public abstract ListProperty<String> getTemplateRootNames();
 
     @Input
+    public abstract Property<Integer> getMaxDynamicPercent();
+
+    @Input
     public abstract Property<String> getGeneratorVersion();
 
     @Input
@@ -82,7 +85,8 @@ public abstract class GenerateHarmoniaRegistrySources extends DefaultTask {
                             getTemplateRoots().getFiles().stream().map(File::toPath).toList(),
                             temporary,
                             getSourceDirectory().get().getAsFile().toPath(),
-                            getServiceDirectory().get().getAsFile().toPath()),
+                            getServiceDirectory().get().getAsFile().toPath(),
+                            getMaxDynamicPercent().get()),
                     message -> getLogger().lifecycle(message)).generate();
         } catch (RegistryGenerator.GenerationException exception) {
             throw new GradleException(exception.getMessage(), exception.getCause());

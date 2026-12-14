@@ -86,6 +86,10 @@ public class GenerateMojo extends AbstractMojo {
     @Parameter(property = "maven.compiler.release", defaultValue = "17")
     private int release;
 
+    /** Maximum percentage (0-100) of expressions that may stay unverified; 100 disables the check. */
+    @Parameter(property = "harmonia.maxDynamicPercent", defaultValue = "100")
+    private int maxDynamicPercent;
+
     @Parameter(property = "harmonia.skip", defaultValue = "false")
     private boolean skip;
 
@@ -138,7 +142,8 @@ public class GenerateMojo extends AbstractMojo {
                         roots.stream().map(root -> base.resolve(root).normalize()).toList(),
                         snapshot,
                         sources,
-                        resources),
+                        resources,
+                        maxDynamicPercent),
                 getLog()::info).generate();
     }
 

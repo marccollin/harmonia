@@ -13,7 +13,11 @@ public abstract class HarmoniaExtension {
 
     public abstract ListProperty<String> getTemplateRoots();
 
+    /** Maximum percentage (0-100) of expressions that may stay unverified; 100 disables the check. */
+    public abstract Property<Integer> getMaxDynamicPercent();
+
     public HarmoniaExtension(ObjectFactory objects) {
+        getMaxDynamicPercent().convention(100);
         getModuleId().convention("");
         getRegistryMajor().convention(1);
         getRegistryMinor().convention(1);

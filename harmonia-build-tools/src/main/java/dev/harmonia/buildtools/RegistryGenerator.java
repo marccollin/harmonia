@@ -52,9 +52,13 @@ public final class RegistryGenerator {
             List<Path> templateRoots,
             Path discoveryFile,
             Path sourceDirectory,
-            Path serviceDirectory) {
+            Path serviceDirectory,
+            int maxDynamicPercent) {
         public Request {
             templateRoots = List.copyOf(templateRoots);
+            if (maxDynamicPercent < 0 || maxDynamicPercent > 100) {
+                throw new IllegalArgumentException("maxDynamicPercent must be between 0 and 100");
+            }
         }
     }
 
@@ -138,6 +142,13 @@ public final class RegistryGenerator {
                                     .collect(Collectors.joining(System.lineSeparator()))
                             + System.lineSeparator()
                             + tier2.coverage().summary());
+        }
+        if (tier2.coverage().dynamicPercent() > request.maxDynamicPercent()) {
+            throw new GenerationException(String.format(
+                    "DYNAMIC_COVERAGE_EXCEEDED: %.1f%% of expressions are not statically verified (maximum %d%%). %s",
+                    tier2.coverage().dynamicPercent(),
+                    request.maxDynamicPercent(),
+                    tier2.coverage().summary()));
         }
         String stem = registryStem(request.moduleId());
         String packageName = GENERATED_PACKAGE;
