@@ -11,7 +11,7 @@ plugins {
 }
 
 group = "io.github.marccollin"
-version = "0.2.0"
+version = "0.3.0"
 
 val publishedModules = mapOf(
     ":harmonia-bom" to Triple("harmonia-bom", "Harmonia BOM", "Bill of materials aligning all Harmonia module versions."),
@@ -136,6 +136,7 @@ tasks.register("frameworkIntegrationTest") {
     group = "verification"
     dependsOn(
         ":integration-tests:spring-jvm:check",
+        ":integration-tests:spring-webflux-jvm:check",
         ":integration-tests:quarkus-jvm:check",
         ":integration-tests:micronaut-jvm:check",
     )

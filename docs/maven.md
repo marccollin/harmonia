@@ -12,12 +12,12 @@ both places.
   <dependency>
     <groupId>io.github.marccollin</groupId>
     <artifactId>harmonia-api</artifactId>
-    <version>0.2.0</version>
+    <version>0.3.0</version>
   </dependency>
   <dependency>
     <groupId>io.github.marccollin</groupId>
     <artifactId>harmonia-core</artifactId>
-    <version>0.2.0</version>
+    <version>0.3.0</version>
   </dependency>
 </dependencies>
 
@@ -30,7 +30,7 @@ both places.
           <path>
             <groupId>io.github.marccollin</groupId>
             <artifactId>harmonia-processor</artifactId>
-            <version>0.2.0</version>
+            <version>0.3.0</version>
           </path>
         </annotationProcessorPaths>
         <compilerArgs>
@@ -41,7 +41,7 @@ both places.
     <plugin>
       <groupId>io.github.marccollin</groupId>
       <artifactId>harmonia-maven-plugin</artifactId>
-      <version>0.2.0</version>
+      <version>0.3.0</version>
       <configuration>
         <moduleId>com.acme:app</moduleId>
       </configuration>

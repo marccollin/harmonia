@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-14
+
 ### Added
 - Slot forwarding: a `comp:slot` inside a `comp:fill` passes the received slot to a child
   component. Previously it silently rendered its fallback.
@@ -15,6 +17,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Build option `maxDynamicPercent` (Gradle extension and Maven plugin): fails the build with
   `DYNAMIC_COVERAGE_EXCEEDED` when the share of statically unverified expressions exceeds the
   threshold. Disabled by default.
+- Spring WebFlux support in the starter: a reactive `ViewResolver` that resolves asynchronous model
+  attributes, renders off the event loop, and optionally streams the page in chunks
+  (`spring.harmonia.streaming`, `spring.harmonia.chunk-size`).
+
+### Changed
+- `harmonia-spring-boot-starter` no longer brings `spring-webmvc` transitively. Applications
+  already using `spring-boot-starter-web` are unaffected; add the web starter you use explicitly.
+- The Spring MVC view resolver is registered by a separate `HarmoniaWebMvcAutoConfiguration`.
 
 ## [0.2.0] - 2026-12-14
 
@@ -38,6 +48,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Initial release.
 
+[Unreleased]: https://github.com/marccollin/harmonia/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/marccollin/harmonia/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/marccollin/harmonia/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/marccollin/harmonia/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/marccollin/harmonia/releases/tag/v0.1.0
