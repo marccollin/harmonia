@@ -5,8 +5,9 @@ pluginManagement {
         name = "harmonia-build-logic"
     }
     repositories {
-        gradlePluginPortal()
+        // Central first: the plugin portal is intermittently unreachable from CI runners.
         mavenCentral()
+        gradlePluginPortal()
     }
 }
 
