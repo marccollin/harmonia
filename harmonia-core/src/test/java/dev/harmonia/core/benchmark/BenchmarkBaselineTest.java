@@ -112,23 +112,29 @@ final class BenchmarkBaselineTest {
                 List.of(component),
                 List.of());
 
-        for (int index = 0; index < 5; index++) {
+        Runnable tier1Run = () -> {
+            var template = new HtmlTemplateParser().parse(resource);
+            new dev.harmonia.core.validation.TemplateValidator()
+                    .validate(List.of(template), List.of(component));
+        };
+        Runnable tier2Run = () -> {
             var template = new HtmlTemplateParser().parse(resource);
             new dev.harmonia.core.validation.TemplateValidator()
                     .validate(List.of(template), List.of(component));
             validator.validate(List.of(template));
+        };
+
+        for (int index = 0; index < 20; index++) {
+            tier1Run.run();
+            tier2Run.run();
         }
-        long tier1 = median(9, () -> {
-            var template = new HtmlTemplateParser().parse(resource);
-            new dev.harmonia.core.validation.TemplateValidator()
-                    .validate(List.of(template), List.of(component));
-        });
-        long tier2 = median(9, () -> {
-            var template = new HtmlTemplateParser().parse(resource);
-            new dev.harmonia.core.validation.TemplateValidator()
-                    .validate(List.of(template), List.of(component));
-            validator.validate(List.of(template));
-        });
+        // Alternating runs and keeping the minimum filters out GC pauses and noisy neighbours.
+        long tier1 = Long.MAX_VALUE;
+        long tier2 = Long.MAX_VALUE;
+        for (int index = 0; index < 40; index++) {
+            tier1 = Math.min(tier1, elapsed(tier1Run));
+            tier2 = Math.min(tier2, elapsed(tier2Run));
+        }
 
         assertTrue(tier2 <= tier1 * 1.20, "Tier 1=" + tier1 + "ns, Tier 2=" + tier2 + "ns");
     }
@@ -137,15 +143,6 @@ final class BenchmarkBaselineTest {
         long start = System.nanoTime();
         operation.run();
         return System.nanoTime() - start;
-    }
-
-    private static long median(int repetitions, Runnable operation) {
-        long[] values = new long[repetitions];
-        for (int index = 0; index < repetitions; index++) {
-            values[index] = elapsed(operation);
-        }
-        java.util.Arrays.sort(values);
-        return values[values.length / 2];
     }
 
 }
