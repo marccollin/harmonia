@@ -18,6 +18,7 @@ val publishedModules = mapOf(
     ":harmonia-api" to Triple("harmonia-api", "Harmonia API", "Annotations and contracts for Harmonia typed HTML components."),
     ":harmonia-core" to Triple("harmonia-core", "Harmonia Core", "Framework-neutral template engine and runtime for Harmonia."),
     ":harmonia-processor" to Triple("harmonia-processor", "Harmonia Processor", "Annotation processor generating Harmonia component registries and accessors."),
+    ":harmonia-build-tools" to Triple("harmonia-build-tools", "Harmonia Build Tools", "Build-tool neutral template validation and registry generation shared by the Gradle and Maven plugins."),
     ":harmonia-forms" to Triple("harmonia-forms", "Harmonia Forms", "Form components for Harmonia."),
     ":harmonia-gradle-plugin" to Triple("harmonia-gradle-plugin", "Harmonia Gradle Plugin", "Gradle plugin validating Harmonia templates at build time."),
     ":harmonia-spring-boot-starter" to Triple("harmonia-spring-boot-starter", "Harmonia Spring Boot Starter", "Spring Boot integration for Harmonia."),

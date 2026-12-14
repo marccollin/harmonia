@@ -165,7 +165,8 @@ final class ComponentDeclarationProcessorTest {
             JavaCompiler.CompilationTask task = compiler.getTask(
                     null, manager, null,
                     List.of("-classpath", System.getProperty("java.class.path"), "-d", output.toString(), "-s", output.toString(),
-                            "-Aharmonia.moduleId=fixture:test"),
+                            "-Aharmonia.moduleId=fixture:test",
+                            "-Aharmonia.declarationRegistryName=HarmoniaComponentDeclarationRegistry"),
                     null, List.of(new Source(source)));
             task.setProcessors(List.of(new HarmoniaProcessor()));
             Boolean result = task.call();
