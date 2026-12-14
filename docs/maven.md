@@ -65,6 +65,7 @@ The declaration registry name is derived from the module ID, so no other `-A` op
 | `declarationRegistryName` | | derived from `moduleId` |
 | `registryMajor` / `registryMinor` | `harmonia.registryMajor` / `harmonia.registryMinor` | `1` / `1` |
 | `templateRoots` | | `src/main/resources` |
+| `maxDynamicPercent` | `harmonia.maxDynamicPercent` | `100` (check disabled) |
 | `generatedSourcesDirectory` | | `target/generated-sources/harmoniaRegistry/java` |
 | `generatedResourcesDirectory` | | `target/generated-resources/harmoniaRegistry` |
 | `release` | `maven.compiler.release` | `17` |

@@ -29,6 +29,10 @@ Dynamic coverage is expected for `Object`, raw collections/maps, unbounded gener
 types from registry 1.0 dependencies, and full views without entry-point metadata. Dynamic does not
 mean invalid, and Harmonia never guesses an unknown member from incomplete metadata.
 
+To keep coverage from degrading, set `maxDynamicPercent` (Gradle extension) or
+`<maxDynamicPercent>` (Maven plugin), a value from 0 to 100 (default 100, disabled). The build fails
+with `DYNAMIC_COVERAGE_EXCEEDED` when the share of dynamic expressions exceeds it.
+
 Generated registries are immutable Java code. They have a semantic registry version: incompatible
 major versions fail the build; additive compatible minor versions may compose. Duplicate component
 names fail. Inputs are sorted and generated code contains no timestamps, absolute paths, metadata

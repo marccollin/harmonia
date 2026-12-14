@@ -50,6 +50,7 @@ public final class HarmoniaPlugin implements Plugin<Project> {
                     task.getRegistryMajor().set(extension.getRegistryMajor());
                     task.getRegistryMinor().set(extension.getRegistryMinor());
                     task.getTemplateRootNames().set(extension.getTemplateRoots());
+                    task.getMaxDynamicPercent().set(extension.getMaxDynamicPercent());
                     task.getGeneratorVersion().set(GENERATOR_VERSION);
                     task.getDeclarationRegistryClass().set(
                             "dev.harmonia.generated." + declarationRegistryName(project));
