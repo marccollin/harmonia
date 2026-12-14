@@ -208,7 +208,7 @@ The same artifacts are available with Maven:
 </dependencyManagement>
 ```
 
-The API may change before 1.0.0. See the [Gradle guide](docs/gradle.md) for the full setup.
+The API may change before 1.0.0. See the [Gradle guide](docs/gradle.md) or the [Maven guide](docs/maven.md) (0.2+) for the full setup.
 
 ## Try it
 
