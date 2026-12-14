@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes to Harmonia are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [0.2.0] - 2026-12-14
+
+### Added
+- Maven support: new `harmonia-maven-plugin` (goal `generate`) validating templates and
+  generating component registries. Gradle remains fully supported. See [docs/maven.md](docs/maven.md).
+- `harmonia-build-tools`: build-tool neutral validation and registry generation, shared by the
+  Gradle and Maven plugins.
+- Maven Wrapper and Maven POMs (`harmonia-parent`) alongside the Gradle build.
+- The annotation processor derives the registry name from `-Aharmonia.moduleId`.
+
+### Changed
+- `harmonia-gradle-plugin` delegates to `harmonia-build-tools`; Gradle behavior is unchanged.
+
+## [0.1.1] - 2026-12-13
+
+### Fixed
+- `HarmoniaViewResolver` was never registered in Spring MVC applications.
+
+## [0.1.0] - 2026-12-13
+
+- Initial release.
+
+[0.2.0]: https://github.com/marccollin/harmonia/compare/v0.1.1...v0.2.0
+[0.1.1]: https://github.com/marccollin/harmonia/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/marccollin/harmonia/releases/tag/v0.1.0
