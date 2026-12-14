@@ -85,6 +85,9 @@ The forwarded slot is declared by the enclosing component. If the caller supplie
 it, the child's own fallback applies. If the forwarding slot has fallback content of its own, that
 content is used instead.
 
+When the child slot is `required="true"`, the forwarding slot must be required too; otherwise the
+build fails, because the child could be left without content at render time.
+
 ## Isolated rendering
 
 Use the same generated application registry for pages and fragments:
