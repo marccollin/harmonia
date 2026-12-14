@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - Slot forwarding: a `comp:slot` inside a `comp:fill` passes the received slot to a child
   component. Previously it silently rendered its fallback.
+- Build-time check: forwarding an optional slot into a required slot of a child component is now
+  a validation error instead of a render-time failure.
 
 ## [0.2.0] - 2026-12-14
 
