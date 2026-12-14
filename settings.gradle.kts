@@ -31,6 +31,7 @@ include(
     "harmonia-api",
     "harmonia-core",
     "harmonia-processor",
+    "harmonia-build-tools",
     "harmonia-gradle-plugin",
     "harmonia-forms",
     "harmonia-spring-boot-starter",

@@ -258,8 +258,7 @@ public final class HarmoniaProcessor extends AbstractProcessor {
         for (AccessorModelBuilder.AccessorModel model : staticModels) {
             accessors.add(generator.generate(model));
         }
-        String declarationRegistry = processingEnv.getOptions().getOrDefault(
-                "harmonia.declarationRegistryName", "HarmoniaComponentDeclarationRegistry");
+        String declarationRegistry = declarationRegistryName(processingEnv.getOptions());
         String accessorRegistry = declarationRegistry.replace(
                 "HarmoniaComponentDeclarationRegistry", "HarmoniaModelAccessors");
         String registry = new AccessorRegistryGenerator(processingEnv.getFiler()).generate(accessors, accessorRegistry);
@@ -269,6 +268,24 @@ public final class HarmoniaProcessor extends AbstractProcessor {
                         models.values().iterator().next()).getQualifiedName().toString());
         new DeclarationRegistryGenerator(processingEnv.getFiler()).generate(
                 module, declarations, staticModels, entryPoints, registry, declarationRegistry);
+    }
+
+    /** Explicit name wins; otherwise it is derived from the module ID, matching the build plugins. */
+    static String declarationRegistryName(java.util.Map<String, String> options) {
+        String explicit = options.get("harmonia.declarationRegistryName");
+        if (explicit != null && !explicit.isBlank()) {
+            return explicit;
+        }
+        StringBuilder result = new StringBuilder("HarmoniaComponentDeclarationRegistry");
+        String moduleId = options.get("harmonia.moduleId");
+        if (moduleId != null) {
+            for (String part : moduleId.replaceAll("[^A-Za-z0-9]+", " ").trim().split(" +")) {
+                if (!part.isEmpty()) {
+                    result.append(Character.toUpperCase(part.charAt(0))).append(part.substring(1));
+                }
+            }
+        }
+        return result.toString();
     }
 
     private static String property(String method) {
