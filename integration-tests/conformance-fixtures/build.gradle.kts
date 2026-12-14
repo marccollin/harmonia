@@ -6,7 +6,7 @@ dependencies {
     api(project(":harmonia-api"))
     testImplementation(project(":harmonia-forms"))
     testImplementation(project(":harmonia-testkit"))
-    testImplementation(project(":harmonia-gradle-plugin"))
+    testImplementation(project(":harmonia-build-tools"))
     testImplementation(project(":harmonia-spring-boot-starter"))
     testImplementation(project(":harmonia-quarkus-runtime"))
     testImplementation(project(":harmonia-micronaut"))

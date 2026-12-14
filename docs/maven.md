@@ -70,8 +70,29 @@ The declaration registry name is derived from the module ID, so no other `-A` op
 | `release` | `maven.compiler.release` | `17` |
 | `skip` | `harmonia.skip` | `false` |
 
+## Frameworks
+
+The Maven setup above is the same for every framework; add the framework adapter as a dependency.
+The application must expose the generated registry as a bean, exactly as with Gradle: load it with
+`ServiceLoader<ComponentRegistryProvider>` and publish it as a `ComponentRegistry` bean. Without it,
+the framework adapter has no registry (Quarkus fails at build time).
+
+| Framework | Dependency | Extra Maven configuration |
+| --- | --- | --- |
+| Spring Boot | `harmonia-spring-boot-starter` | none; `spring-boot-maven-plugin` keeps the generated service file in the jar |
+| Micronaut | `harmonia-micronaut` | list `micronaut-inject-java` in `annotationProcessorPaths` together with `harmonia-processor` |
+| Quarkus | `harmonia-quarkus-runtime` | none; `quarkus-maven-plugin:build` runs after `harmonia:generate` (`process-classes`) |
+
+```java
+@Bean // Spring; use @Singleton @Produces (Quarkus) or @Factory @Singleton (Micronaut)
+ComponentRegistry generatedApplicationRegistry() {
+    return ServiceLoader.load(ComponentRegistryProvider.class).findFirst().orElseThrow().registry();
+}
+```
+
 ## Differences from Gradle
 
 The Maven plugin has no build cache and no incremental generation: the registry is regenerated on
-each build. The Maven Wrapper (`./mvnw verify`) is provided at the repository root. Spring Boot,
-Quarkus and Micronaut modules, native-image metadata checks and publication are Gradle-only for now.
+each build. The Maven Wrapper (`./mvnw verify`) is provided at the repository root. Native-image
+metadata checks are only exercised with Gradle for now; the JVM setups for Spring Boot, Micronaut and
+Quarkus were verified with Maven.
