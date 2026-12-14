@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- Rendering: directives (`comp:each`, `comp:if`, `comp:with`, ...) and element kinds are resolved
+  once at preparation time instead of on every render (~40% faster on the benchmark page).
+
 ## [0.3.0] - 2026-12-14
 
 ### Added

@@ -7,6 +7,8 @@ import dev.harmonia.core.parser.expression.ExpressionParser;
 import dev.harmonia.core.parser.message.MessageExpression;
 import dev.harmonia.core.parser.message.MessageExpressionParser;
 import dev.harmonia.core.render.PreparedPrograms.EachSpec;
+import dev.harmonia.core.render.PreparedPrograms.ElementKind;
+import dev.harmonia.core.render.PreparedPrograms.PreparedDirective;
 import dev.harmonia.core.render.PreparedPrograms.Interpolation;
 import dev.harmonia.core.render.PreparedPrograms.InterpolationPart;
 import dev.harmonia.core.render.PreparedPrograms.InterpolationText;
@@ -62,6 +64,27 @@ final class RenderPreparation {
         return directives;
     }
 
+    /** Builds the metadata for an element that was not prepared ahead of time; values are parsed lazily. */
+    static PreparedElement unprepared(ElementNode element) {
+        Map<String, AttributeNode> directives = directives(element);
+        Map<String, PreparedDirective> values = new LinkedHashMap<>();
+        directives.forEach((name, attribute) -> values.put(name, new PreparedDirective(attribute, null)));
+        return preparedElement(element, directives, values, List.of(), null, false);
+    }
+
+    private static PreparedElement preparedElement(
+            ElementNode element, Map<String, AttributeNode> directives, Map<String, PreparedDirective> values,
+            List<PreparedAttribute> attributes, EachSpec each, boolean simpleAttributes) {
+        String name = element.name();
+        ElementKind kind = name.equalsIgnoreCase("comp:slot")
+                ? ElementKind.SLOT
+                : name.startsWith("comp:") && !name.equalsIgnoreCase("comp:fill") ? ElementKind.CALL : ElementKind.PLAIN;
+        return new PreparedElement(
+                directives, attributes, each, simpleAttributes, kind, values.get("comp:each"), values.get("comp:with"),
+                values.get("comp:if"), values.get("comp:unless"), values.get("comp:raw"), values.get("comp:text"),
+                values.get("comp:utext"), values.get("comp:switch"), values.get("comp:case"));
+    }
+
     private void prepareDirectives(
             List<RenderInstruction> instructions,
             IdentityHashMap<ElementNode, PreparedElement> prepared,
@@ -75,6 +98,7 @@ final class RenderPreparation {
             } else if (instruction instanceof RenderInstruction.Element compiledElement) {
                 ElementNode element = compiledElement.target();
                 Map<String, AttributeNode> directives = new LinkedHashMap<>();
+                Map<String, PreparedDirective> directiveValues = new LinkedHashMap<>();
                 List<PreparedAttribute> attributes = new ArrayList<>(element.attributes().size());
                 Set<String> renderedNames = new LinkedHashSet<>();
                 boolean simpleAttributes = true;
@@ -111,13 +135,15 @@ final class RenderPreparation {
                     }
                     if (name.startsWith("comp:")) {
                         directives.put(name, attribute);
+                        directiveValues.put(name, new PreparedDirective(attribute, value));
                         if (name.equals("comp:each")) {
                             each = each(attribute, true);
                         }
                     }
                 }
-                prepared.put(element, new PreparedElement(
-                        Map.copyOf(directives), List.copyOf(attributes), each, simpleAttributes));
+                prepared.put(element, preparedElement(
+                        element, Map.copyOf(directives), directiveValues, List.copyOf(attributes), each,
+                        simpleAttributes));
                 if (!directives.containsKey("comp:raw")) {
                     prepareDirectives(compiledElement.children(), prepared, interpolations, preparedAttributes);
                 }
