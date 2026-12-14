@@ -1,4 +1,4 @@
-package dev.harmonia.gradle.discovery;
+package dev.harmonia.buildtools;
 
 import dev.harmonia.core.source.ResourceOrigin;
 import dev.harmonia.core.source.SourceResource;

@@ -102,10 +102,10 @@ The processor supports the following annotation-processing options:
 | Option | Meaning | Default |
 |---|---|---|
 | `harmonia.moduleId` | Stable identifier recorded in the build-only declaration registry. | `unnamed`, or the package of a discovered model when available. |
-| `harmonia.declarationRegistryName` | Simple name for the build-only declaration-registry class. | `HarmoniaComponentDeclarationRegistry` |
+| `harmonia.declarationRegistryName` | Simple name for the build-only declaration-registry class. | `HarmoniaComponentDeclarationRegistry`, followed by the module ID in PascalCase when `harmonia.moduleId` is set (`com.acme:app` gives `HarmoniaComponentDeclarationRegistryComAcmeApp`). |
 
-The Gradle plugin sets these options to align generated declarations with the project's module ID
-and registry naming.
+The Gradle plugin sets both options. With Maven, set `harmonia.moduleId` to the same value as the
+`harmonia-maven-plugin` `moduleId`; the registry name is then derived identically on both sides.
 
 ## Working on the processor
 

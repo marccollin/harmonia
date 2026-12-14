@@ -37,6 +37,7 @@ gradlePlugin {
 
 dependencies {
     implementation(project(":harmonia-core"))
+    implementation(project(":harmonia-build-tools"))
     implementation(project(":harmonia-processor"))
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.bundles.junit)
