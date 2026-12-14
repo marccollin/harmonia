@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   component. Previously it silently rendered its fallback.
 - Build-time check: forwarding an optional slot into a required slot of a child component is now
   a validation error instead of a render-time failure.
+- Spring Boot starter: the generated `ComponentRegistry` is registered automatically when a
+  `ComponentRegistryProvider` is on the classpath; an application-defined bean still wins.
 - Build option `maxDynamicPercent` (Gradle extension and Maven plugin): fails the build with
   `DYNAMIC_COVERAGE_EXCEEDED` when the share of statically unverified expressions exceeds the
   threshold. Disabled by default.
