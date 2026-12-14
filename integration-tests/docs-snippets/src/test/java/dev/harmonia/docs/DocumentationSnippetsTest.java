@@ -39,10 +39,11 @@ final class DocumentationSnippetsTest {
     @Test
     void framework_guides_use_direct_generated_registry_wiring() throws Exception {
         Path docs = Path.of("..", "..", "docs");
-        for (String guide : List.of("spring.md", "quarkus.md", "micronaut.md")) {
+        for (String guide : List.of("quarkus.md", "micronaut.md")) {
             String text = Files.readString(docs.resolve(guide));
             assertTrue(text.contains("GeneratedApplicationRegistry"));
         }
+        assertTrue(Files.readString(docs.resolve("spring.md")).contains("ComponentRegistryProvider"));
         assertTrue(Files.readString(docs.resolve("native-image.md")).contains("generated application registry"));
         assertTrue(Files.readString(docs.resolve("thymeleaf-migration.md")).contains("**not** Thymeleaf-template compatible"));
     }
