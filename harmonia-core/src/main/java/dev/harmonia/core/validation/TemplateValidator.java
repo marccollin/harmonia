@@ -34,9 +34,19 @@ public final class TemplateValidator {
             } catch (TemplateParseException exception) {
                 diagnostics.add(error(exception.code(), exception.getMessage(), exception.span(), null, null));
             }
-            validateNodes(template.nodes(), contracts, diagnostics, null);
+            validateNodes(template.nodes(), contracts, ownSlots(template), diagnostics, null);
         }
         return List.copyOf(diagnostics);
+    }
+
+    private static Map<String, SlotContract> ownSlots(Template template) {
+        Map<String, SlotContract> slots = new LinkedHashMap<>();
+        try {
+            collectSlots(template.nodes(), slots);
+        } catch (IllegalArgumentException exception) {
+            // Malformed slot declarations are reported elsewhere; forwarding checks are skipped.
+        }
+        return slots;
     }
 
     public List<SlotContract> slots(Template template) {
@@ -83,6 +93,7 @@ public final class TemplateValidator {
     private static void validateNodes(
             List<TemplateNode> nodes,
             Map<String, ComponentContract> contracts,
+            Map<String, SlotContract> ownSlots,
             List<ValidationDiagnostic> diagnostics,
             ElementNode parent) {
         for (TemplateNode node : nodes) {
@@ -98,9 +109,9 @@ public final class TemplateValidator {
                         null,
                         attribute(element, "slot")));
             } else if (componentName(element).isPresent()) {
-                validateCall(element, componentName(element).orElseThrow(), contracts, diagnostics);
+                validateCall(element, componentName(element).orElseThrow(), contracts, ownSlots, diagnostics);
             }
-            validateNodes(element.children(), contracts, diagnostics, element);
+            validateNodes(element.children(), contracts, ownSlots, diagnostics, element);
         }
     }
 
@@ -108,6 +119,7 @@ public final class TemplateValidator {
             ElementNode call,
             String name,
             Map<String, ComponentContract> contracts,
+            Map<String, SlotContract> ownSlots,
             List<ValidationDiagnostic> diagnostics) {
         ComponentContract contract = contracts.get(name);
         if (contract == null) {
@@ -154,6 +166,7 @@ public final class TemplateValidator {
                             name,
                             slot));
                 }
+                validateForwardedRequiredSlot(fill, slot, contract, ownSlots, diagnostics);
             } else if (!(child instanceof dev.harmonia.core.ast.template.TextNode text && text.text().isBlank())) {
                 implicitChildren = true;
             }
@@ -181,6 +194,49 @@ public final class TemplateValidator {
                         slot.name()));
             }
         }
+    }
+
+    /** A forwarded slot the caller may leave empty is not supplied, so it cannot feed a required slot. */
+    private static void validateForwardedRequiredSlot(
+            ElementNode fill,
+            String slot,
+            ComponentContract contract,
+            Map<String, SlotContract> ownSlots,
+            List<ValidationDiagnostic> diagnostics) {
+        if (slot == null
+                || contract.slots().stream().noneMatch(declared -> declared.name().equals(slot) && declared.required())) {
+            return;
+        }
+        String forwarded = forwardedSlot(fill);
+        SlotContract own = forwarded == null ? null : ownSlots.get(forwarded);
+        if (own != null && !own.required()) {
+            diagnostics.add(error(
+                    DiagnosticCode.MISSING_SLOT,
+                    "required slot '" + slot + "' for component '" + contract.name() + "' is forwarded from slot '"
+                            + forwarded + "', which is not required here; mark it required=\"true\"",
+                    fill.span(),
+                    contract.name(),
+                    slot));
+        }
+    }
+
+    /** Returns the slot name when the fill only forwards an empty {@code comp:slot}, otherwise null. */
+    private static String forwardedSlot(ElementNode fill) {
+        ElementNode forwarded = null;
+        for (TemplateNode child : fill.children()) {
+            if (child instanceof dev.harmonia.core.ast.template.TextNode text && text.text().isBlank()) {
+                continue;
+            }
+            if (forwarded != null
+                    || !(child instanceof ElementNode element)
+                    || !element.name().equalsIgnoreCase("comp:slot")
+                    || !element.children().stream().allMatch(
+                            inner -> inner instanceof dev.harmonia.core.ast.template.TextNode text && text.text().isBlank())) {
+                return null;
+            }
+            forwarded = element;
+        }
+        return forwarded == null ? null : attribute(forwarded, "name");
     }
 
     private static java.util.Optional<String> componentName(ElementNode element) {

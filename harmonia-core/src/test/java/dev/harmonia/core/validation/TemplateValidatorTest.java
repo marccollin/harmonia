@@ -26,6 +26,25 @@ class TemplateValidatorTest {
             List.of());
 
     @Test
+    void requiresForwardedSlotsFeedingRequiredSlotsToBeRequired() {
+        String forwardOptional = "<comp:card title=\"t\"><comp:fill slot=\"body\"><comp:slot name=\"body\"></comp:slot></comp:fill></comp:card>";
+        String forwardRequired = "<comp:card title=\"t\"><comp:fill slot=\"body\"><comp:slot name=\"body\" required=\"true\"></comp:slot></comp:fill></comp:card>";
+        String withFallback = "<comp:card title=\"t\"><comp:fill slot=\"body\"><comp:slot name=\"body\">x</comp:slot></comp:fill></comp:card>";
+
+        var optional = diagnostics(forwardOptional);
+        assertEquals(List.of(DiagnosticCode.MISSING_SLOT), optional.stream().map(d -> d.code()).toList());
+        assertEquals("body", optional.get(0).subjectName().orElseThrow());
+        assertTrue(diagnostics(forwardRequired).isEmpty());
+        assertTrue(diagnostics(withFallback).isEmpty());
+    }
+
+    private static List<dev.harmonia.core.diagnostic.ValidationDiagnostic> diagnostics(String markup) {
+        var template = new HtmlTemplateParser().parse(
+                SourceResource.of("pages/forward.html", markup, ResourceOrigin.APPLICATION, null));
+        return new TemplateValidator().validate(List.of(template), List.of(CARD));
+    }
+
+    @Test
     void reportsEveryContractViolationWithPreciseSubjects() {
         var template = new HtmlTemplateParser().parse(SourceResource.of(
                 "pages/broken.html",
