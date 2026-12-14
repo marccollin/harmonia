@@ -1,6 +1,7 @@
 package dev.harmonia.docs;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.harmonia.api.render.RenderContext;
@@ -39,11 +40,12 @@ final class DocumentationSnippetsTest {
     @Test
     void framework_guides_use_direct_generated_registry_wiring() throws Exception {
         Path docs = Path.of("..", "..", "docs");
-        for (String guide : List.of("quarkus.md", "micronaut.md")) {
+        for (String guide : List.of("quarkus.md", "micronaut.md", "spring.md")) {
             String text = Files.readString(docs.resolve(guide));
-            assertTrue(text.contains("GeneratedApplicationRegistry"));
+            assertTrue(text.contains("ComponentRegistryProvider"));
         }
-        assertTrue(Files.readString(docs.resolve("spring.md")).contains("ComponentRegistryProvider"));
+        assertFalse(Files.readString(docs.resolve("quarkus.md")).contains("GeneratedApplicationRegistry.INSTANCE"));
+        assertFalse(Files.readString(docs.resolve("micronaut.md")).contains("GeneratedApplicationRegistry.INSTANCE"));
         assertTrue(Files.readString(docs.resolve("native-image.md")).contains("generated application registry"));
         assertTrue(Files.readString(docs.resolve("thymeleaf-migration.md")).contains("**not** Thymeleaf-template compatible"));
     }
