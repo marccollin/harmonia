@@ -1,13 +1,19 @@
 # Spring Boot
 
-Add `harmonia-spring-boot-starter` and expose the generated application registry as a Spring bean:
+Add `harmonia-spring-boot-starter` and expose the generated registry as a Spring bean. The build
+publishes it as a `ComponentRegistryProvider` service:
 
 ```java
 @Bean
 ComponentRegistry generatedApplicationRegistry() {
-  return GeneratedApplicationRegistry.INSTANCE;
+  return ServiceLoader.load(ComponentRegistryProvider.class)
+      .findFirst()
+      .orElseThrow(() -> new IllegalStateException("No generated Harmonia registry found"))
+      .registry();
 }
 ```
+
+See [Getting started](getting-started.md) for a complete walkthrough.
 
 The starter conditionally creates the framework-neutral engine, view resolver, and isolated
 component renderer. Development mode invalidates changed template digests and disables compiled
