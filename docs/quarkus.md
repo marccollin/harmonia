@@ -1,12 +1,16 @@
 # Quarkus
 
-Add the Harmonia Quarkus runtime and deployment artifacts. Produce the generated application
-registry directly:
+Add the Harmonia Quarkus runtime and deployment artifacts. The Harmonia build plugin generates the
+application registry and exposes it as a `ComponentRegistryProvider` service; publish it as a
+`ComponentRegistry` bean:
 
 ```java
 @Produces @Singleton
 ComponentRegistry generatedApplicationRegistry() {
-  return GeneratedApplicationRegistry.INSTANCE;
+  return ServiceLoader.load(ComponentRegistryProvider.class)
+      .findFirst()
+      .orElseThrow(() -> new IllegalStateException("No Harmonia registry on the classpath"))
+      .registry();
 }
 ```
 
