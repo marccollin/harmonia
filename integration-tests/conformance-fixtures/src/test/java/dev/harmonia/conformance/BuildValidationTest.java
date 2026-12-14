@@ -3,7 +3,7 @@ package dev.harmonia.conformance;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.harmonia.gradle.registry.RegistrySourceGenerator;
+import dev.harmonia.buildtools.RegistrySourceGenerator;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
