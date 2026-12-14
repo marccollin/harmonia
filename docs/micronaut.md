@@ -1,12 +1,16 @@
 # Micronaut
 
-Add `harmonia-micronaut` and supply the generated registry from a factory:
+Add `harmonia-micronaut`. The Harmonia build plugin generates the application registry and exposes
+it as a `ComponentRegistryProvider` service; supply it as a bean from a factory:
 
 ```java
 @Factory
 final class RegistryFactory {
   @Bean @Singleton ComponentRegistry generatedApplicationRegistry() {
-    return GeneratedApplicationRegistry.INSTANCE;
+    return ServiceLoader.load(ComponentRegistryProvider.class)
+        .findFirst()
+        .orElseThrow(() -> new IllegalStateException("No Harmonia registry on the classpath"))
+        .registry();
   }
 }
 ```
