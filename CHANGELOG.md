@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-15
+
 ### Changed
 - Rendering: directives (`comp:each`, `comp:if`, `comp:with`, ...) and element kinds are resolved
   once at preparation time instead of on every render (~40% faster on the benchmark page).
@@ -69,7 +71,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Initial release.
 
-[Unreleased]: https://github.com/marccollin/harmonia/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/marccollin/harmonia/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/marccollin/harmonia/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/marccollin/harmonia/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/marccollin/harmonia/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/marccollin/harmonia/compare/v0.1.0...v0.1.1
