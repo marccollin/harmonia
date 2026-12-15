@@ -115,6 +115,9 @@ JAVA_OPTS='-Xms1g -Xmx1g' benchmarks/spring-boot/build/install/spring-boot/bin/s
 
 The endpoints are `/benchmark/harmonia`, `/benchmark/thymeleaf`, and
 `/benchmark/jte`. All accept `?rows=20`, `?rows=200`, or `?rows=1000` (default 20).
+`/benchmark/harmonia-writer` renders the same template straight into the servlet writer, the way
+the Spring view resolver does, so it measures the real response path; select it with
+`--engines harmonia-writer`.
 Compression and access logging are disabled. HTML escaping remains enabled.
 
 ## Run the comparison
