@@ -12,6 +12,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   iteration (~3-5% faster).
 - Rendering: component calls resolve contracts, templates and slot/parameter names once, and
   class tokens are split without a regex (~25% faster on a component-heavy page).
+- Rendering: start tags with dynamic attributes or merged classes no longer allocate a map and a
+  set per element (~8% faster on a component-heavy page).
 
 ## [0.3.0] - 2026-12-14
 
