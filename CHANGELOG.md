@@ -20,6 +20,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (~17% faster on a component-heavy page).
 - Spring MVC and Micronaut views batch their output through the new `BufferedAppendable` instead of
   appending to the response writer piece by piece (~30% more requests/s on a 200-row page).
+- Rendering: HTML escaping makes a single pass and returns the original string when nothing needs
+  escaping (about 2% faster on the benchmark pages, which escape often; more on typical pages).
 - Benchmarks: the HTTP benchmark runner is now a single-file Java program
   (`java benchmarks/spring-boot/scripts/Benchmark.java`) replacing `benchmark.py`; Python is no longer
   required (wrk still is).

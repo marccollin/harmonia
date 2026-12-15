@@ -8,18 +8,45 @@ public final class Escapers {
     }
 
     public static String text(String value) {
-        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        return escape(value, false, false);
     }
 
     public static String attribute(String value, char quote) {
-        String escaped = text(value);
-        if (quote == '\'' || quote == 0) {
-            escaped = escaped.replace("'", "&#39;");
+        return escape(value, quote == '"' || quote == 0, quote == '\'' || quote == 0);
+    }
+
+    /** Escapes in a single pass and returns {@code value} itself when nothing needs escaping. */
+    private static String escape(String value, boolean doubleQuote, boolean singleQuote) {
+        int length = value.length();
+        int index = 0;
+        while (index < length && replacement(value.charAt(index), doubleQuote, singleQuote) == null) {
+            index++;
         }
-        if (quote == '"' || quote == 0) {
-            escaped = escaped.replace("\"", "&quot;");
+        if (index == length) {
+            return value;
         }
-        return escaped;
+        StringBuilder escaped = new StringBuilder(length + 16).append(value, 0, index);
+        for (; index < length; index++) {
+            char c = value.charAt(index);
+            String replacement = replacement(c, doubleQuote, singleQuote);
+            if (replacement == null) {
+                escaped.append(c);
+            } else {
+                escaped.append(replacement);
+            }
+        }
+        return escaped.toString();
+    }
+
+    private static String replacement(char c, boolean doubleQuote, boolean singleQuote) {
+        return switch (c) {
+            case '&' -> "&amp;";
+            case '<' -> "&lt;";
+            case '>' -> "&gt;";
+            case '"' -> doubleQuote ? "&quot;" : null;
+            case '\'' -> singleQuote ? "&#39;" : null;
+            default -> null;
+        };
     }
 
     public static String url(String value) {
