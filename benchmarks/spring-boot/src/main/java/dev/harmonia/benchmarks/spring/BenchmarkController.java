@@ -2,6 +2,7 @@ package dev.harmonia.benchmarks.spring;
 
 import dev.harmonia.api.render.RenderContext;
 import dev.harmonia.api.render.TemplateEngine;
+import dev.harmonia.core.render.BufferedAppendable;
 import gg.jte.output.StringOutput;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -46,8 +47,13 @@ public class BenchmarkController {
         BenchmarkPage page = selectedPage(rows);
         response.setContentType("text/html;charset=UTF-8");
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        harmonia.renderTemplate("orders.html",
-                RenderContext.strict(Map.of("title", page.title(), "orders", page.orders())), response.getWriter());
+        BufferedAppendable output = new BufferedAppendable(response.getWriter());
+        try {
+            harmonia.renderTemplate("orders.html",
+                    RenderContext.strict(Map.of("title", page.title(), "orders", page.orders())), output);
+        } finally {
+            output.flush();
+        }
     }
 
     @GetMapping(value = "/benchmark/thymeleaf", produces = "text/html;charset=UTF-8")

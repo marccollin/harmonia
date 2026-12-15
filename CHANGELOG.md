@@ -18,6 +18,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   a component-heavy page).
 - Rendering: component calls layer their parameters over the shared model instead of copying it twice
   (~17% faster on a component-heavy page).
+- Spring MVC and Micronaut views batch their output through the new `BufferedAppendable` instead of
+  appending to the response writer piece by piece (~30% more requests/s on a 200-row page).
 - Benchmarks: the HTTP benchmark runner is now a single-file Java program
   (`java benchmarks/spring-boot/scripts/Benchmark.java`) replacing `benchmark.py`; Python is no longer
   required (wrk still is).

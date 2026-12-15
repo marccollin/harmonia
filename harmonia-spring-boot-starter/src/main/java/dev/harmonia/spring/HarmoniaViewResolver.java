@@ -3,6 +3,7 @@ package dev.harmonia.spring;
 import dev.harmonia.api.render.MessageResolver;
 import dev.harmonia.api.render.RenderContext;
 import dev.harmonia.api.render.TemplateEngine;
+import dev.harmonia.core.render.BufferedAppendable;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -76,12 +77,17 @@ public final class HarmoniaViewResolver implements ViewResolver, Ordered {
             }
             response.setContentType(getContentType());
             response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-            engine.renderTemplate(
-                    name,
-                    RenderContext.strict(variables)
-                            .withLocale(locale)
-                            .withMessageResolver(messages),
-                    response.getWriter());
+            BufferedAppendable output = new BufferedAppendable(response.getWriter());
+            try {
+                engine.renderTemplate(
+                        name,
+                        RenderContext.strict(variables)
+                                .withLocale(locale)
+                                .withMessageResolver(messages),
+                        output);
+            } finally {
+                output.flush();
+            }
         }
     }
 }
