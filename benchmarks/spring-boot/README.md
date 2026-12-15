@@ -38,7 +38,7 @@ JAVA_OPTS='-Xms1g -Xmx1g' benchmarks/spring-boot/build/install/spring-boot/bin/s
 Then run the four-engine comparison:
 
 ```bash
-python3 benchmarks/spring-boot/scripts/benchmark.py \
+java benchmarks/spring-boot/scripts/Benchmark.java \
   --engines harmonia thymeleaf jte thim --rows 20 --label 'JDK 27, -Xms1g -Xmx1g'
 ```
 
@@ -119,11 +119,11 @@ Compression and access logging are disabled. HTML escaping remains enabled.
 
 ## Run the comparison
 
-Install [wrk](https://github.com/wg/wrk) and Python 3.9 or newer, then run in
+Install [wrk](https://github.com/wg/wrk) and a JDK 17 or newer (the runner is a single-file Java program), then run in
 another terminal:
 
 ```bash
-python3 benchmarks/spring-boot/scripts/benchmark.py --rows 20 --label 'JDK 21, -Xms1g -Xmx1g'
+java benchmarks/spring-boot/scripts/Benchmark.java --rows 20 --label 'JDK 21, -Xms1g -Xmx1g'
 ```
 
 By default, the runner warms each engine for 15 seconds before each 15-second
@@ -136,7 +136,7 @@ HTTP or socket errors fail. Raw wrk reports, settings, and trial metrics are
 saved under `build/benchmark-results/<UTC timestamp>/`.
 
 ```bash
-python3 benchmarks/spring-boot/scripts/benchmark.py --rows 1000 --warmup 30 --duration 30 --repeats 5
+java benchmarks/spring-boot/scripts/Benchmark.java --rows 1000 --warmup 30 --duration 30 --repeats 5
 ```
 
 ## Memory and allocations
@@ -156,7 +156,7 @@ distribution, or the measurements may still be from the previous code.
 In another terminal:
 
 ```bash
-python3 benchmarks/spring-boot/scripts/benchmark.py --rows 20
+java benchmarks/spring-boot/scripts/Benchmark.java --rows 20
 ```
 
 The existing `--memory` option remains supported. If the server's metrics endpoint
@@ -197,7 +197,7 @@ the server with `--benchmark.memory.enabled=false`:
 
 ```bash
 JAVA_OPTS='-Xms1g -Xmx1g' benchmarks/spring-boot/build/install/spring-boot/bin/spring-boot --benchmark.memory.enabled=false
-python3 benchmarks/spring-boot/scripts/benchmark.py --rows 20 --no-memory
+java benchmarks/spring-boot/scripts/Benchmark.java --rows 20 --no-memory
 ```
 
 Keep throughput-only runs separate from memory runs and use the same settings
