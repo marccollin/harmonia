@@ -1,36 +1,29 @@
 package dev.harmonia.core.render;
 
-import java.util.ArrayDeque;
-import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
 /** Holds the root model and nested local scopes for one rendering invocation. */
 public final class RenderFrame {
-    private final Deque<Map<String, Object>> scopes = new ArrayDeque<>();
+    private Layer[] layers = new Layer[8];
+    private int size;
 
     public RenderFrame(Map<String, Object> variables) {
-        scopes.push(java.util.Collections.unmodifiableMap(new LinkedHashMap<>(variables)));
+        pushLayer(new MapLayer(java.util.Collections.unmodifiableMap(new LinkedHashMap<>(variables))));
     }
 
     public Lookup find(String name) {
-        for (Map<String, Object> scope : scopes) {
-            if (scope.containsKey(name)) {
-                return new Lookup(true, scope.get(name));
-            }
-        }
-        return new Lookup(false, null);
+        LookupState state = new LookupState();
+        find(name, state);
+        return new Lookup(state.found, state.value);
     }
 
     public void find(String name, LookupState result) {
         result.found = false;
         result.value = null;
-        for (Map<String, Object> scope : scopes) {
-            Object value = scope.get(name);
-            if (value != null || scope.containsKey(name)) {
-                result.found = true;
-                result.value = value;
+        for (int index = size - 1; index >= 0; index--) {
+            if (layers[index].lookup(name, result)) {
                 return;
             }
         }
@@ -40,37 +33,88 @@ public final class RenderFrame {
         Objects.requireNonNull(values, "values");
         Map<String, Object> copy = new LinkedHashMap<>();
         values.forEach((key, value) -> copy.put(Objects.requireNonNull(key, "name"), value));
-        scopes.push(java.util.Collections.unmodifiableMap(copy));
-        return () -> scopes.pop();
+        pushLayer(new MapLayer(java.util.Collections.unmodifiableMap(copy)));
+        return this::pop;
     }
 
     public IterationScope pushIteration(String itemName, String stateName) {
-        Map<String, Object> values = new LinkedHashMap<>(2);
-        values.put(Objects.requireNonNull(itemName, "itemName"), null);
-        values.put(Objects.requireNonNull(stateName, "stateName"), null);
-        scopes.push(values);
-        return new IterationScope(values, itemName, stateName);
+        IterationLayer layer = new IterationLayer(
+                Objects.requireNonNull(itemName, "itemName"), Objects.requireNonNull(stateName, "stateName"));
+        pushLayer(layer);
+        return new IterationScope(layer);
     }
 
-    public final class IterationScope implements Scope {
-        private final Map<String, Object> values;
+    private void pushLayer(Layer layer) {
+        if (size == layers.length) {
+            layers = java.util.Arrays.copyOf(layers, size * 2);
+        }
+        layers[size++] = layer;
+    }
+
+    private void pop() {
+        layers[--size] = null;
+    }
+
+    private interface Layer {
+        /** Fills {@code result} and returns true when this layer defines {@code name}. */
+        boolean lookup(String name, LookupState result);
+    }
+
+    private record MapLayer(Map<String, Object> values) implements Layer {
+        @Override
+        public boolean lookup(String name, LookupState result) {
+            Object value = values.get(name);
+            if (value != null || values.containsKey(name)) {
+                result.found = true;
+                result.value = value;
+                return true;
+            }
+            return false;
+        }
+    }
+
+    private static final class IterationLayer implements Layer {
         private final String itemName;
         private final String stateName;
+        private Object item;
+        private IterationState state;
 
-        private IterationScope(Map<String, Object> values, String itemName, String stateName) {
-            this.values = values;
+        IterationLayer(String itemName, String stateName) {
             this.itemName = itemName;
             this.stateName = stateName;
         }
 
+        @Override
+        public boolean lookup(String name, LookupState result) {
+            if (name.equals(stateName)) {
+                result.found = true;
+                result.value = state;
+                return true;
+            }
+            if (name.equals(itemName)) {
+                result.found = true;
+                result.value = item;
+                return true;
+            }
+            return false;
+        }
+    }
+
+    public final class IterationScope implements Scope {
+        private final IterationLayer layer;
+
+        private IterationScope(IterationLayer layer) {
+            this.layer = layer;
+        }
+
         public void set(Object item, IterationState state) {
-            values.put(itemName, item);
-            values.put(stateName, state);
+            layer.item = item;
+            layer.state = state;
         }
 
         @Override
         public void close() {
-            scopes.pop();
+            pop();
         }
     }
 

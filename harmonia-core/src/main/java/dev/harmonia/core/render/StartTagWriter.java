@@ -84,11 +84,7 @@ final class StartTagWriter {
                 if (classes == null) {
                     classes = new LinkedHashSet<>();
                 }
-                for (String token : rendered.split("\\s+")) {
-                    if (!token.isBlank()) {
-                        classes.add(token);
-                    }
-                }
+                addClassTokens(rendered, classes);
             }
         }
         if (classes != null && !classes.isEmpty()) {
@@ -107,6 +103,24 @@ final class StartTagWriter {
             }
         }
         output.append(">");
+    }
+
+    private static void addClassTokens(String value, Set<String> classes) {
+        int length = value.length();
+        int start = -1;
+        for (int i = 0; i < length; i++) {
+            char c = value.charAt(i);
+            boolean space = c == ' ' || c == '\t' || c == '\n' || c == '\u000B' || c == '\f' || c == '\r';
+            if (!space && start < 0) {
+                start = i;
+            } else if (space && start >= 0) {
+                classes.add(value.substring(start, i));
+                start = -1;
+            }
+        }
+        if (start >= 0) {
+            classes.add(value.substring(start));
+        }
     }
 
     private void writeSimpleStart(
