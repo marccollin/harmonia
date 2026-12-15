@@ -13,6 +13,18 @@ public final class RenderFrame {
         pushLayer(new MapLayer(java.util.Collections.unmodifiableMap(new LinkedHashMap<>(variables))));
     }
 
+    private RenderFrame() {}
+
+    /** Stacks {@code overlay} over {@code base} without copying; neither map may be modified afterwards. */
+    static RenderFrame layered(Map<String, Object> base, Map<String, Object> overlay) {
+        RenderFrame frame = new RenderFrame();
+        frame.pushLayer(new MapLayer(base));
+        if (!overlay.isEmpty() && overlay != base) {
+            frame.pushLayer(new MapLayer(overlay));
+        }
+        return frame;
+    }
+
     public Lookup find(String name) {
         LookupState state = new LookupState();
         find(name, state);

@@ -106,6 +106,19 @@ final class ComponentRenderingTest {
         }
     }
 
+    @Test
+    void component_parameters_shadow_context_variables_without_hiding_the_rest() {
+        ComponentContract badge = new ComponentContract("badge", "example.Badge", "badge.html", "digest",
+                List.of(new ParameterContract("label", "java.lang.String", true,
+                        ParameterContract.DefaultKind.NONE, Optional.empty(), Optional.empty())),
+                List.of(), List.of());
+        HarmoniaTemplateEngine engine = engine(badge, Map.of(
+                "badge.html", "<b>${label}/${extra}</b>",
+                "page.html", "<comp:badge label=\"param\"></comp:badge>${label}"));
+        assertEquals("<b>param/E</b>ctx", engine.renderTemplate("page.html",
+                RenderContext.strict(Map.of("label", "ctx", "extra", "E"))));
+    }
+
     private static HarmoniaTemplateEngine engine(ComponentContract contract, Map<String, String> source) {
         return engine(List.of(contract), source);
     }

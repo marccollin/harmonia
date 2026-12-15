@@ -16,6 +16,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   set per element (~8% faster on a component-heavy page).
 - Rendering: component calls compute their parameter and slot plan once per call site (~9% faster on
   a component-heavy page).
+- Rendering: component calls layer their parameters over the shared model instead of copying it twice
+  (~17% faster on a component-heavy page).
 
 ## [0.3.0] - 2026-12-14
 

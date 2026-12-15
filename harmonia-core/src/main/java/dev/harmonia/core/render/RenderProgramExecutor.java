@@ -15,7 +15,6 @@ import dev.harmonia.core.render.program.RenderInstruction;
 import dev.harmonia.core.render.program.RenderProgram;
 import dev.harmonia.core.source.SourceSpan;
 import java.io.IOException;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -67,9 +66,8 @@ public final class RenderProgramExecutor {
             RenderProgram program, RenderContext context, Appendable output, Map<String, Object> variables,
             Map<String, SlotContent> slots)
             throws IOException {
-        Map<String, Object> values = new LinkedHashMap<>(context.variables());
-        values.putAll(variables);
-        renderInstructions(program.instructions(), new RenderFrame(values), context, output, slots);
+        renderInstructions(
+                program.instructions(), RenderFrame.layered(context.variables(), variables), context, output, slots);
     }
 
     void renderInstructions(
