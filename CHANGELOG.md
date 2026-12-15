@@ -5,6 +5,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- Rendering: directives (`comp:each`, `comp:if`, `comp:with`, ...) and element kinds are resolved
+  once at preparation time instead of on every render (~40% faster on the benchmark page).
+- Rendering: variable scopes use a layer array and a dedicated loop layer instead of a map per
+  iteration (~3-5% faster).
+- Rendering: component calls resolve contracts, templates and slot/parameter names once, and
+  class tokens are split without a regex (~25% faster on a component-heavy page).
+- Rendering: start tags with dynamic attributes or merged classes no longer allocate a map and a
+  set per element (~8% faster on a component-heavy page).
+- Rendering: component calls compute their parameter and slot plan once per call site (~9% faster on
+  a component-heavy page).
+- Rendering: component calls layer their parameters over the shared model instead of copying it twice
+  (~17% faster on a component-heavy page).
+- Spring MVC and Micronaut views batch their output through the new `BufferedAppendable` instead of
+  appending to the response writer piece by piece (~30% more requests/s on a 200-row page).
+- Rendering: HTML escaping makes a single pass and returns the original string when nothing needs
+  escaping (about 2% faster on the benchmark pages, which escape often; more on typical pages).
+- Benchmarks: the HTTP benchmark runner is now a single-file Java program
+  (`java benchmarks/spring-boot/scripts/Benchmark.java`) replacing `benchmark.py`; Python is no longer
+  required (wrk still is).
+
 ## [0.3.0] - 2026-12-14
 
 ### Added

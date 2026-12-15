@@ -22,9 +22,22 @@ record PreparedPrograms(
             Interpolation interpolation, PreparedValue value) {
     }
 
+    enum ElementKind { PLAIN, SLOT, CALL }
+
+    /** A {@code comp:} directive with its pre-parsed value, or {@code null} when not prepared. */
+    record PreparedDirective(AttributeNode attribute, PreparedValue value) {
+    }
+
     record PreparedElement(
             Map<String, AttributeNode> directives, List<PreparedAttribute> attributes, EachSpec each,
-            boolean simpleAttributes) {
+            boolean simpleAttributes, ElementKind kind, PreparedDirective eachDirective, PreparedDirective with,
+            PreparedDirective condition, PreparedDirective unless, PreparedDirective raw, PreparedDirective text,
+            PreparedDirective utext, PreparedDirective switchOn, PreparedDirective branch, CallSite callSite) {
+    }
+
+    /** Lazily computed, idempotent per-call-site data owned by the component renderer. */
+    static final class CallSite {
+        volatile Object plan;
     }
 
     record PreparedValue(

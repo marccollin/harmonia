@@ -34,4 +34,24 @@ final class EscapingTest {
                 "<a href=\"#\">safe</a>",
                 engine.renderTemplate("page.html", RenderContext.strict(Map.of("url", "javascript:alert(1)"))));
     }
+
+    @Test
+    void single_pass_escaping_matches_chained_replacement() {
+        java.util.Random random = new java.util.Random(42);
+        String alphabet = "ab &<>\"'é;#x";
+        for (int i = 0; i < 5000; i++) {
+            StringBuilder builder = new StringBuilder();
+            for (int j = random.nextInt(12); j > 0; j--) {
+                builder.append(alphabet.charAt(random.nextInt(alphabet.length())));
+            }
+            String value = builder.toString();
+            String text = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+            assertEquals(text, Escapers.text(value));
+            assertEquals(text.replace("\"", "&quot;"), Escapers.attribute(value, '"'));
+            assertEquals(text.replace("'", "&#39;"), Escapers.attribute(value, '\''));
+            assertEquals(text.replace("'", "&#39;").replace("\"", "&quot;"), Escapers.attribute(value, (char) 0));
+        }
+        String plain = "nothing to escape";
+        org.junit.jupiter.api.Assertions.assertSame(plain, Escapers.text(plain));
+    }
 }

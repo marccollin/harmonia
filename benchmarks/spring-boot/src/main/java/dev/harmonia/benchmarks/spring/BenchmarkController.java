@@ -2,7 +2,11 @@ package dev.harmonia.benchmarks.spring;
 
 import dev.harmonia.api.render.RenderContext;
 import dev.harmonia.api.render.TemplateEngine;
+import dev.harmonia.core.render.BufferedAppendable;
 import gg.jte.output.StringOutput;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -34,6 +38,22 @@ public class BenchmarkController {
         BenchmarkPage page = selectedPage(rows);
         return harmonia.renderTemplate("orders.html",
                 RenderContext.strict(Map.of("title", page.title(), "orders", page.orders())));
+    }
+
+    /** Renders straight into the servlet writer, as the Spring view resolver does. */
+    @GetMapping(value = "/benchmark/harmonia-writer", produces = "text/html;charset=UTF-8")
+    public void harmoniaWriter(@RequestParam(name = "rows", defaultValue = "20") int rows,
+            HttpServletResponse response) throws IOException {
+        BenchmarkPage page = selectedPage(rows);
+        response.setContentType("text/html;charset=UTF-8");
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        BufferedAppendable output = new BufferedAppendable(response.getWriter());
+        try {
+            harmonia.renderTemplate("orders.html",
+                    RenderContext.strict(Map.of("title", page.title(), "orders", page.orders())), output);
+        } finally {
+            output.flush();
+        }
     }
 
     @GetMapping(value = "/benchmark/thymeleaf", produces = "text/html;charset=UTF-8")

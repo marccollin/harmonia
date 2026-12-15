@@ -81,6 +81,44 @@ final class ComponentRenderingTest {
         assertEquals("<p></p>", output.toString());
     }
 
+    @Test
+    void reuses_a_call_site_plan_across_renders_and_keeps_contract_errors() {
+        ComponentContract badge = new ComponentContract("badge", "example.Badge", "badge.html", "digest",
+                List.of(new ParameterContract("label", "java.lang.String", true,
+                                ParameterContract.DefaultKind.NONE, Optional.empty(), Optional.empty()),
+                        new ParameterContract("size", "int", false,
+                                ParameterContract.DefaultKind.LITERAL, Optional.of("3"), Optional.empty())),
+                List.of(new SlotContract("default", false, true)), List.of());
+        HarmoniaTemplateEngine engine = engine(badge, Map.of(
+                "badge.html", "<b>${label}:${size}:<comp:slot name=\"default\">-</comp:slot></b>",
+                "page.html", "<comp:badge label=\"${name}\">${name}!</comp:badge>",
+                "literal.html", "<comp:badge label=\"fixed\" size=\"${n}\"></comp:badge>",
+                "unknown.html", "<comp:badge label=\"x\" other=\"y\"></comp:badge>",
+                "missing.html", "<comp:badge></comp:badge>"));
+        assertEquals("<b>A:3:A!</b>", engine.renderTemplate("page.html", RenderContext.strict(Map.of("name", "A"))));
+        assertEquals("<b>B:3:B!</b>", engine.renderTemplate("page.html", RenderContext.strict(Map.of("name", "B"))));
+        assertEquals("<b>fixed:7:-</b>", engine.renderTemplate("literal.html", RenderContext.strict(Map.of("n", 7))));
+        for (int i = 0; i < 2; i++) {
+            assertThrows(dev.harmonia.api.render.RenderingException.class,
+                    () -> engine.renderTemplate("unknown.html", RenderContext.strict(Map.of())));
+            assertThrows(dev.harmonia.api.render.RenderingException.class,
+                    () -> engine.renderTemplate("missing.html", RenderContext.strict(Map.of())));
+        }
+    }
+
+    @Test
+    void component_parameters_shadow_context_variables_without_hiding_the_rest() {
+        ComponentContract badge = new ComponentContract("badge", "example.Badge", "badge.html", "digest",
+                List.of(new ParameterContract("label", "java.lang.String", true,
+                        ParameterContract.DefaultKind.NONE, Optional.empty(), Optional.empty())),
+                List.of(), List.of());
+        HarmoniaTemplateEngine engine = engine(badge, Map.of(
+                "badge.html", "<b>${label}/${extra}</b>",
+                "page.html", "<comp:badge label=\"param\"></comp:badge>${label}"));
+        assertEquals("<b>param/E</b>ctx", engine.renderTemplate("page.html",
+                RenderContext.strict(Map.of("label", "ctx", "extra", "E"))));
+    }
+
     private static HarmoniaTemplateEngine engine(ComponentContract contract, Map<String, String> source) {
         return engine(List.of(contract), source);
     }

@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><title comp:text="${title}">Orders</title></head>
+<body>
+<h1 comp:text="${title}">Orders</h1>
+<div comp:each="order : ${orders}">
+<comp:order-card number="${order.number}" delayed="${order.delayed}">
+<comp:fill slot="title"><h3 comp:text="${order.customer}">Customer</h3></comp:fill>
+<p comp:text="${order.total}">0 EUR</p>
+<comp:status-badge label="${order.status}" tone="${order.delayed ? 'danger' : 'ok'}"></comp:status-badge>
+</comp:order-card>
+</div>
+</body></html>

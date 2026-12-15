@@ -2,6 +2,7 @@ package dev.harmonia.micronaut;
 
 import dev.harmonia.api.render.RenderContext;
 import dev.harmonia.api.render.TemplateEngine;
+import dev.harmonia.core.render.BufferedAppendable;
 import dev.harmonia.api.registry.ComponentRegistry;
 import io.micronaut.core.io.Writable;
 import io.micronaut.http.HttpRequest;
@@ -40,7 +41,12 @@ public final class HarmoniaViewRenderer implements ViewsRenderer<Map<String, ?>,
 
         @Override
         public void writeTo(Writer writer) throws IOException {
-            engine.renderTemplate(viewName, RenderContext.strict(values), writer);
+            BufferedAppendable output = new BufferedAppendable(writer);
+            try {
+                engine.renderTemplate(viewName, RenderContext.strict(values), output);
+            } finally {
+                output.flush();
+            }
         }
     }
 }
