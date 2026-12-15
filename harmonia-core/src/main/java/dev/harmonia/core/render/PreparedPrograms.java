@@ -32,7 +32,12 @@ record PreparedPrograms(
             Map<String, AttributeNode> directives, List<PreparedAttribute> attributes, EachSpec each,
             boolean simpleAttributes, ElementKind kind, PreparedDirective eachDirective, PreparedDirective with,
             PreparedDirective condition, PreparedDirective unless, PreparedDirective raw, PreparedDirective text,
-            PreparedDirective utext, PreparedDirective switchOn, PreparedDirective branch) {
+            PreparedDirective utext, PreparedDirective switchOn, PreparedDirective branch, CallSite callSite) {
+    }
+
+    /** Lazily computed, idempotent per-call-site data owned by the component renderer. */
+    static final class CallSite {
+        volatile Object plan;
     }
 
     record PreparedValue(

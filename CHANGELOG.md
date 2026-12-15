@@ -14,6 +14,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   class tokens are split without a regex (~25% faster on a component-heavy page).
 - Rendering: start tags with dynamic attributes or merged classes no longer allocate a map and a
   set per element (~8% faster on a component-heavy page).
+- Rendering: component calls compute their parameter and slot plan once per call site (~9% faster on
+  a component-heavy page).
 
 ## [0.3.0] - 2026-12-14
 

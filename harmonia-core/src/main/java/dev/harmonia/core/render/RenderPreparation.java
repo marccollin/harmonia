@@ -82,7 +82,8 @@ final class RenderPreparation {
         return new PreparedElement(
                 directives, attributes, each, simpleAttributes, kind, values.get("comp:each"), values.get("comp:with"),
                 values.get("comp:if"), values.get("comp:unless"), values.get("comp:raw"), values.get("comp:text"),
-                values.get("comp:utext"), values.get("comp:switch"), values.get("comp:case"));
+                values.get("comp:utext"), values.get("comp:switch"), values.get("comp:case"),
+                kind == ElementKind.CALL ? new PreparedPrograms.CallSite() : null);
     }
 
     private void prepareDirectives(

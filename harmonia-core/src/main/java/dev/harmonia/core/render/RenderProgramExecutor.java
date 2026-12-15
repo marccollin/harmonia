@@ -59,6 +59,10 @@ public final class RenderProgramExecutor {
         return resolver.value(attribute, frame, context);
     }
 
+    Object value(PreparedPrograms.PreparedValue prepared, RenderFrame frame, RenderContext context) {
+        return resolver.value(prepared, frame, context);
+    }
+
     void execute(
             RenderProgram program, RenderContext context, Appendable output, Map<String, Object> variables,
             Map<String, SlotContent> slots)
@@ -98,7 +102,7 @@ public final class RenderProgramExecutor {
                     else supplied.render(output);
                 } else if (meta.kind() == ElementKind.CALL) {
                     if (componentRenderer == null) throw new RenderingException("Component rendering is unavailable");
-                    componentRenderer.renderCall(compiledElement, frame, context, output, slots);
+                    componentRenderer.renderCall(compiledElement, meta, frame, context, output, slots);
                 } else {
                     renderElement(compiledElement, prepared, meta, frame, context, output, false, slots);
                 }

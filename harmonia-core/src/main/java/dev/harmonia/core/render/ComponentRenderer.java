@@ -9,9 +9,13 @@ import dev.harmonia.api.render.RenderingException;
 import dev.harmonia.api.render.SlotContent;
 import dev.harmonia.core.ast.template.AttributeNode;
 import dev.harmonia.core.ast.template.ElementNode;
+import dev.harmonia.core.render.PreparedPrograms.PreparedElement;
+import dev.harmonia.core.render.PreparedPrograms.PreparedValue;
 import dev.harmonia.core.render.program.RenderInstruction;
 import dev.harmonia.core.render.program.RenderProgram;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -59,17 +63,149 @@ public final class ComponentRenderer {
     }
 
     void renderCall(
-            RenderInstruction.Element compiledCall, RenderFrame caller, RenderContext context, Appendable output,
-            Map<String, SlotContent> callerSlots)
+            RenderInstruction.Element compiledCall, PreparedElement meta, RenderFrame caller, RenderContext context,
+            Appendable output, Map<String, SlotContent> callerSlots)
             throws IOException {
         ElementNode call = compiledCall.target();
         Target target = targetsByTag.get(call.name());
         if (target == null) throw new RenderingException("Unknown component " + call.name().substring("comp:".length()));
         RenderProgram program = target.requireProgram();
 
-        Map<String, Object> parameters = parameters(call, target, caller, context);
-        Map<String, SlotContent> slots = slots(compiledCall.children(), target, caller, context, callerSlots);
+        CallPlan plan = plan(compiledCall, meta, target);
+        Map<String, Object> parameters = plan.parameters() != null
+                ? planned(plan.parameters(), plan.defaults(), caller, context)
+                : parameters(call, target, caller, context);
+        Map<String, SlotContent> slots = plan.slots() != null
+                ? planned(plan.slots(), caller, context, callerSlots)
+                : slots(compiledCall.children(), target, caller, context, callerSlots);
         executor.execute(program, context, output, parameters, slots);
+    }
+
+    /**
+     * Call-site data that never changes between renders. Anything that would raise a contract error, or
+     * that depends on the slots the caller received, is left out so the general path reports it unchanged.
+     */
+    private record CallPlan(Param[] parameters, Default[] defaults, SlotPlan slots) {
+    }
+
+    private record Param(String name, AttributeNode attribute, boolean expression, PreparedValue prepared) {
+    }
+
+    private record Default(String name, Object value) {
+    }
+
+    private record SlotPlan(String[] names, List<List<RenderInstruction>> contents) {
+    }
+
+    private CallPlan plan(RenderInstruction.Element compiledCall, PreparedElement meta, Target target) {
+        PreparedPrograms.CallSite site = meta.callSite();
+        if (site != null && site.plan instanceof CallPlan cached) return cached;
+        ElementNode call = compiledCall.target();
+        Default[][] defaults = new Default[1][];
+        CallPlan plan = new CallPlan(
+                planParameters(call, meta, target, defaults), defaults[0], planSlots(compiledCall.children(), target));
+        if (site != null) site.plan = plan;
+        return plan;
+    }
+
+    private static Param[] planParameters(ElementNode call, PreparedElement meta, Target target, Default[][] defaults) {
+        List<Param> params = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        List<AttributeNode> attributes = call.attributes();
+        for (int index = 0; index < attributes.size(); index++) {
+            AttributeNode attribute = attributes.get(index);
+            String name = attribute.name();
+            if (name.startsWith("comp:")) continue;
+            if (!seen.add(name) || !target.parameterNames().contains(name)) return null;
+            boolean expression = isExpression(attribute.value());
+            PreparedValue prepared = expression && index < meta.attributes().size()
+                    ? meta.attributes().get(index).value() : null;
+            params.add(new Param(name, attribute, expression, prepared));
+        }
+        List<Default> missing = new ArrayList<>();
+        for (ParameterContract parameter : target.contract().parameters()) {
+            if (seen.contains(parameter.name())) continue;
+            try {
+                if (parameter.defaultKind() == ParameterContract.DefaultKind.LITERAL) {
+                    missing.add(new Default(parameter.name(),
+                            literal(parameter.defaultValue().orElseThrow(), parameter.typeSignature())));
+                } else if (parameter.defaultKind() == ParameterContract.DefaultKind.NULL) {
+                    missing.add(new Default(parameter.name(), null));
+                } else if (parameter.required()) {
+                    return null;
+                }
+            } catch (RuntimeException failure) {
+                return null;
+            }
+        }
+        defaults[0] = missing.toArray(new Default[0]);
+        return params.toArray(new Param[0]);
+    }
+
+    private static SlotPlan planSlots(List<RenderInstruction> children, Target target) {
+        List<String> names = new ArrayList<>();
+        List<List<RenderInstruction>> contents = new ArrayList<>();
+        List<RenderInstruction> implicit = new ArrayList<>();
+        for (RenderInstruction instruction : children) {
+            if (instruction instanceof RenderInstruction.Element fill && fill.target().name().equalsIgnoreCase("comp:fill")) {
+                String slot = null;
+                for (AttributeNode attribute : fill.target().attributes()) {
+                    if (attribute.name().equalsIgnoreCase("slot")) {
+                        slot = attribute.value();
+                        break;
+                    }
+                }
+                if (slot == null || forwardedSlot(fill.children()) != null || names.contains(slot)
+                        || !(slot.equals("children") || target.slotNames().contains(slot))) {
+                    return null;
+                }
+                names.add(slot);
+                contents.add(fill.children());
+            } else {
+                implicit.add(instruction);
+            }
+        }
+        if (!implicit.isEmpty()) {
+            String slot = target.hasDefaultSlot() ? "default" : "children";
+            if (names.contains(slot)) return null;
+            names.add(slot);
+            contents.add(implicit);
+        }
+        for (SlotContract slot : target.contract().slots()) {
+            if (slot.required() && !names.contains(slot.name())) return null;
+        }
+        return new SlotPlan(names.toArray(new String[0]), List.copyOf(contents));
+    }
+
+    private Map<String, Object> planned(Param[] params, Default[] defaults, RenderFrame caller, RenderContext context) {
+        Map<String, Object> values = new LinkedHashMap<>((params.length + defaults.length) * 4 / 3 + 1);
+        for (Param param : params) {
+            Object value;
+            if (!param.expression()) {
+                value = param.attribute().value();
+            } else if (param.prepared() != null) {
+                value = executor.value(param.prepared(), caller, context);
+            } else {
+                value = executor.value(param.attribute(), caller, context);
+            }
+            values.put(param.name(), value);
+        }
+        for (Default fallback : defaults) values.put(fallback.name(), fallback.value());
+        return values;
+    }
+
+    private Map<String, SlotContent> planned(
+            SlotPlan plan, RenderFrame caller, RenderContext context, Map<String, SlotContent> callerSlots) {
+        Map<String, SlotContent> result = new LinkedHashMap<>(plan.names().length * 4 / 3 + 1);
+        for (int index = 0; index < plan.names().length; index++) {
+            result.put(plan.names()[index], content(plan.contents().get(index), caller, context, callerSlots));
+        }
+        return result;
+    }
+
+    private static boolean isExpression(String value) {
+        String source = value.trim();
+        return (source.startsWith("${") || source.startsWith("@{") || source.startsWith("#{")) && source.endsWith("}");
     }
 
     public void render(
@@ -170,17 +306,23 @@ public final class ComponentRenderer {
 
     /** A fill that only forwards a slot the caller did not receive: the child's own fallback applies, as in Vue. */
     private static boolean isEmptyForward(List<RenderInstruction> instructions, Map<String, SlotContent> callerSlots) {
+        RenderInstruction.Element forwarded = forwardedSlot(instructions);
+        return forwarded != null && !callerSlots.containsKey(attribute(forwarded.target(), "name"));
+    }
+
+    /** The single empty {@code comp:slot} a fill consists of, or {@code null} when the fill has other content. */
+    private static RenderInstruction.Element forwardedSlot(List<RenderInstruction> instructions) {
         RenderInstruction.Element forwarded = null;
         for (RenderInstruction instruction : instructions) {
             if (instruction instanceof RenderInstruction.Literal literal && literal.text().isBlank()) continue;
             if (forwarded != null || !(instruction instanceof RenderInstruction.Element element)
                     || !element.target().name().equalsIgnoreCase("comp:slot")
                     || !onlyBlankLiterals(element.children())) {
-                return false;
+                return null;
             }
             forwarded = element;
         }
-        return forwarded != null && !callerSlots.containsKey(attribute(forwarded.target(), "name"));
+        return forwarded;
     }
 
     private static boolean onlyBlankLiterals(List<RenderInstruction> instructions) {
@@ -191,8 +333,7 @@ public final class ComponentRenderer {
     }
 
     private Object value(AttributeNode attribute, RenderFrame caller, RenderContext context) {
-        String source = attribute.value().trim();
-        return (source.startsWith("${") || source.startsWith("@{") || source.startsWith("#{")) && source.endsWith("}")
+        return isExpression(attribute.value())
                 ? executor.value(attribute, caller, context)
                 : attribute.value();
     }
