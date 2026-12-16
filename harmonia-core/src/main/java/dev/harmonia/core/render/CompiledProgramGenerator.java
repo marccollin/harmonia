@@ -45,6 +45,7 @@ import java.util.Set;
  */
 public final class CompiledProgramGenerator {
     private static final int MAX_CONSTANT = 16_000;
+    private static final System.Logger LOGGER = System.getLogger(CompiledProgramGenerator.class.getName());
     private static final int CHUNK = 150;
     private static final Set<String> STRUCTURAL = Set.of("comp:each", "comp:if", "comp:unless", "comp:text", "comp:utext");
     private static final Set<String> OPERATORS =
@@ -58,6 +59,7 @@ public final class CompiledProgramGenerator {
         PreparedPrograms prepared = preparation.prepare(List.of(program));
         ValueResolver resolver = new ValueResolver(new ExpressionEvaluator(type -> Optional.empty()), parser);
         Emitter emitter = new Emitter(prepared, preparation, new StartTagWriter(resolver, new Interpolator(resolver)));
+        emitter.path = program.template().resource().logicalPath();
         emitter.children(program.instructions(), 1);
         emitter.flush(1);
         String path = program.template().resource().logicalPath();
@@ -181,6 +183,7 @@ public final class CompiledProgramGenerator {
         private final Map<String, String> decimals = new LinkedHashMap<>();
         /** One property site per property name keeps the constructor small in very large templates. */
         private final Map<String, String> sites = new LinkedHashMap<>();
+        private String path = "";
         private int site;
         private int ids;
 
@@ -506,6 +509,12 @@ public final class CompiledProgramGenerator {
                         && slotName(element) != null) {
                     slot(element, current, level);
                 } else if (!inlinable(meta, element)) {
+                    if (meta != null && meta.switchOn() != null && meta.with() == null && meta.raw() == null
+                            && !switchable(element)) {
+                        LOGGER.log(System.Logger.Level.INFO, path + ":" + element.target().span().startLine()
+                                + ": comp:switch has more than " + CHUNK
+                                + " child instructions; it stays interpreted. Split it to compile it.");
+                    }
                     statement(level, "rt.interpret(" + current + ", frame, ctx, out, slots);");
                     site += descendants(element);
                 } else if (meta.eachDirective() != null) {

@@ -143,6 +143,26 @@ class CompiledTemplateTest {
                 new HarmoniaTemplateEngine(resources, registry(compiled), true).renderTemplate("page.html", context));
     }
 
+    @Test
+    void switchesTooLargeForOneMethodStayInterpretedAndMatch(@TempDir Path directory) throws Exception {
+        StringBuilder html = new StringBuilder("<div comp:switch=\"${x}\">");
+        for (int index = 0; index < 400; index++) {
+            html.append("<p comp:case=\"${").append(index).append("}\">case ").append(index).append("</p>");
+        }
+        html.append("<p comp:case=\"*\">other</p></div>");
+        SourceResource page = resource(html.toString());
+        Map<String, SourceResource> resources = Map.of("page.html", page);
+        List<CompiledTemplate> compiled = compile(directory, page);
+
+        for (int x : new int[] {0, 399, 1000}) {
+            RenderContext context = RenderContext.strict(Map.of("x", x));
+            String expected = new HarmoniaTemplateEngine(resources, registry(List.of()), false)
+                    .renderTemplate("page.html", context);
+            assertEquals(expected, new HarmoniaTemplateEngine(resources, registry(compiled), true)
+                    .renderTemplate("page.html", context));
+        }
+    }
+
     private static String rows(int count) {
         StringBuilder html = new StringBuilder("<div>");
         for (int row = 0; row < count; row++) {
