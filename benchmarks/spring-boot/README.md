@@ -113,6 +113,9 @@ Run the installed distribution, keeping Gradle out of the measurement:
 JAVA_OPTS='-Xms1g -Xmx1g' benchmarks/spring-boot/build/install/spring-boot/bin/spring-boot
 ```
 
+`/benchmark/harmonia-interpreted` renders the same template with the runtime interpreter, to compare against the
+compiled renderer served by `/benchmark/harmonia`.
+
 The endpoints are `/benchmark/harmonia`, `/benchmark/thymeleaf`, and
 `/benchmark/jte`. All accept `?rows=20`, `?rows=200`, or `?rows=1000` (default 20).
 `/benchmark/harmonia-writer` renders the same template straight into the servlet writer, the way
