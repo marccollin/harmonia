@@ -53,6 +53,9 @@ class CompiledTemplateTest {
             <p comp:if="${missing}">never</p>
             <div comp:with="x=${title}"><b>${x}</b></div>
             <pre comp:raw="true"><i>${untouched}</i></pre>
+            <comp:block comp:each="item, st : ${items}"><comp:block comp:if="${st.first}">[first]</comp:block><comp:block comp:unless="${st.first}"><i>${item.name}</i></comp:block>;</comp:block>
+            <comp:block comp:with="y=${title}">(${y})</comp:block>
+            <comp:block comp:switch="${true}"><u comp:case="${missing}">no</u><u comp:case="*">default</u></comp:block>
             <p comp:class-a="${true}" comp:class-b="${false}">tail</p>
             </body></html>
             """;
@@ -76,6 +79,7 @@ class CompiledTemplateTest {
 
         String expected = interpreted.renderTemplate("page.html", RenderContext.strict(variables));
         assertTrue(expected.contains("class=\"row odd big\"") || expected.contains("class=\"row big\""), expected);
+        assertTrue(expected.contains("[first];<i>&lt;xyz&gt;</i>;") && !expected.contains("comp:block"), expected);
         assertEquals(expected, generated.renderTemplate("page.html", RenderContext.strict(variables)));
     }
 

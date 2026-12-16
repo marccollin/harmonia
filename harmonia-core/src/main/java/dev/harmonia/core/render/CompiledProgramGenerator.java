@@ -746,6 +746,18 @@ public final class CompiledProgramGenerator {
                 statement(level, "if (" + ok + ") {");
                 inner = level + 1;
             }
+            if (meta.kind() == PreparedPrograms.ElementKind.BLOCK) {
+                children(element.children(), inner);
+            } else {
+                tagged(element, meta, current, inner);
+            }
+            if (guarded) {
+                flush(inner);
+                statement(level, "}");
+            }
+        }
+
+        private void tagged(RenderInstruction.Element element, PreparedElement meta, int current, int inner) {
             ElementNode target = element.target();
             if (isStatic(target)) {
                 constant(staticStart(target, meta));
@@ -768,10 +780,6 @@ public final class CompiledProgramGenerator {
                 constant("</" + target.name() + ">");
             } else {
                 site = childSite + descendants(element);
-            }
-            if (guarded) {
-                flush(inner);
-                statement(level, "}");
             }
         }
 
@@ -968,7 +976,8 @@ public final class CompiledProgramGenerator {
 
         private static boolean inlinable(PreparedElement meta) {
             return meta != null
-                    && meta.kind() == PreparedPrograms.ElementKind.PLAIN
+                    && (meta.kind() == PreparedPrograms.ElementKind.PLAIN
+                            || meta.kind() == PreparedPrograms.ElementKind.BLOCK)
                     && meta.with() == null
                     && meta.raw() == null
                     && meta.switchOn() == null;
