@@ -1,0 +1,5 @@
+<li class="line" comp:class-gift="${gift}">
+<span class="sku" comp:text="${sku}">SKU</span>
+<comp:slot name="default"><span>-</span></comp:slot>
+<comp:status-badge label="${state}" tone="${gift ? 'ok' : 'danger'}"></comp:status-badge>
+</li>

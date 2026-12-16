@@ -118,14 +118,46 @@ final class ValueResolver {
         };
     }
 
-    Map<String, Object> bindings(AttributeNode attribute, RenderFrame frame, RenderContext context) {
-        Map<String, Object> values = new LinkedHashMap<>();
-        for (String binding : attribute.value().split(",")) {
-            String[] split = binding.split("=", 2);
-            if (split.length != 2 || !split[0].trim().matches("[A-Za-z_][A-Za-z0-9_]*")) {
+    private record WithBindings(String[] names, String[] expressions) {}
+
+    private static final Map<String, WithBindings> WITH_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static WithBindings parseBindings(String text) {
+        String[] parts = text.split(",");
+        String[] names = new String[parts.length];
+        String[] expressions = new String[parts.length];
+        for (int index = 0; index < parts.length; index++) {
+            String[] split = parts[index].split("=", 2);
+            if (split.length != 2 || !isIdentifier(split[0].trim())) {
                 throw new RenderingException("Invalid comp:with binding");
             }
-            values.put(split[0].trim(), value(split[1].trim(), attribute.span(), frame, context));
+            names[index] = split[0].trim();
+            expressions[index] = split[1].trim();
+        }
+        return new WithBindings(names, expressions);
+    }
+
+    private static boolean isIdentifier(String name) {
+        if (name.isEmpty() || !(Character.isLetter(name.charAt(0)) && name.charAt(0) < 128 || name.charAt(0) == '_')) {
+            return false;
+        }
+        for (int index = 1; index < name.length(); index++) {
+            char c = name.charAt(index);
+            if (!(c < 128 && Character.isLetterOrDigit(c)) && c != '_') return false;
+        }
+        return true;
+    }
+
+    Map<String, Object> bindings(AttributeNode attribute, RenderFrame frame, RenderContext context) {
+        String text = attribute.value();
+        WithBindings parsed = WITH_CACHE.get(text);
+        if (parsed == null) {
+            parsed = parseBindings(text);
+            WITH_CACHE.put(text, parsed);
+        }
+        Map<String, Object> values = new LinkedHashMap<>();
+        for (int index = 0; index < parsed.names().length; index++) {
+            values.put(parsed.names()[index], value(parsed.expressions()[index], attribute.span(), frame, context));
         }
         return values;
     }

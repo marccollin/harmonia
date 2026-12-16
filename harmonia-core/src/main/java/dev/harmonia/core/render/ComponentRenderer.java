@@ -190,7 +190,9 @@ public final class ComponentRenderer {
 
     private Map<String, Object> planned(
             Param[] params, Default[] defaults, RenderFrame caller, RenderContext context, Object[] precomputed) {
-        Map<String, Object> values = new LinkedHashMap<>((params.length + defaults.length) * 4 / 3 + 1);
+        int size = params.length + defaults.length;
+        String[] keys = new String[size];
+        Object[] values = new Object[size];
         for (int index = 0; index < params.length; index++) {
             Param param = params[index];
             Object value;
@@ -203,19 +205,24 @@ public final class ComponentRenderer {
             } else {
                 value = executor.value(param.attribute(), caller, context);
             }
-            values.put(param.name(), value);
+            keys[index] = param.name();
+            values[index] = value;
         }
-        for (Default fallback : defaults) values.put(fallback.name(), fallback.value());
-        return values;
+        for (int index = 0; index < defaults.length; index++) {
+            keys[params.length + index] = defaults[index].name();
+            values[params.length + index] = defaults[index].value();
+        }
+        return new PackedMap<>(keys, values, size);
     }
 
     private Map<String, SlotContent> planned(
             SlotPlan plan, RenderFrame caller, RenderContext context, Map<String, SlotContent> callerSlots) {
-        Map<String, SlotContent> result = new LinkedHashMap<>(plan.names().length * 4 / 3 + 1);
-        for (int index = 0; index < plan.names().length; index++) {
-            result.put(plan.names()[index], content(plan.contents().get(index), caller, context, callerSlots));
+        String[] names = plan.names();
+        Object[] contents = new Object[names.length];
+        for (int index = 0; index < names.length; index++) {
+            contents[index] = content(plan.contents().get(index), caller, context, callerSlots);
         }
-        return result;
+        return new PackedMap<>(names, contents, names.length);
     }
 
     private static boolean isExpression(String value) {

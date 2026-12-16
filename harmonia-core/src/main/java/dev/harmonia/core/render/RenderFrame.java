@@ -18,6 +18,7 @@ public final class RenderFrame {
     /** Stacks {@code overlay} over {@code base} without copying; neither map may be modified afterwards. */
     static RenderFrame layered(Map<String, Object> base, Map<String, Object> overlay) {
         RenderFrame frame = new RenderFrame();
+        frame.layers = new Layer[4];
         frame.pushLayer(new MapLayer(base));
         if (!overlay.isEmpty() && overlay != base) {
             frame.pushLayer(new MapLayer(overlay));

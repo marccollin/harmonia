@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><title comp:text="${title}">Orders</title></head>
+<body>
+<h1 comp:text="${title}">Orders</h1>
+<section comp:each="order : ${orders}" comp:with="late=${order.delayed}">
+<comp:order-card number="${order.number}" delayed="${late}">
+<comp:fill slot="title"><h3 comp:text="${order.customer}">Customer</h3></comp:fill>
+<p comp:if="${late}">Attention required</p>
+<p comp:unless="${late}" comp:text="${order.total}">0 EUR</p>
+<div comp:switch="${order.status}">
+<p comp:case="${'Delayed'}">Delayed</p>
+<p comp:case="${'Ready'}">Ready</p>
+<p comp:case="*">Other</p>
+</div>
+<div>
+<ul comp:each="line : ${order.lines}"><comp:line-item sku="${line.sku}" gift="${line.gift}" state="${line.state}"><em comp:text="${line.label}">Label</em></comp:line-item></ul>
+</div>
+<comp:status-badge label="${order.status}" tone="${late ? 'danger' : 'ok'}"></comp:status-badge>
+</comp:order-card>
+</section>
+</body></html>
