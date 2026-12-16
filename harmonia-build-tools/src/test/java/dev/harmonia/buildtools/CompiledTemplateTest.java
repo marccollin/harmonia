@@ -120,6 +120,28 @@ class CompiledTemplateTest {
         }
     }
 
+    @Test
+    void oversizedRendererIsDetectedBeforeItBreaksTheBuild() throws Exception {
+        assertEquals(null, RegistryGenerator.fitsInAClass(generated(rows(10)), "gen", "Page"));
+        assertEquals("code too large", RegistryGenerator.fitsInAClass(generated(rows(3000)), "gen", "Page"));
+    }
+
+    private static String rows(int count) {
+        StringBuilder html = new StringBuilder("<div>");
+        for (int row = 0; row < count; row++) {
+            html.append("<p class=\"c\" comp:if=\"${x > ").append(row)
+                    .append("}\" comp:attr-data-a=\"${v.name}\" title=\"t ${v.name}\">row ").append(row)
+                    .append(" ${v.name} <b comp:text=\"${v.name + 'k'}\">x</b></p>\n");
+        }
+        return html.append("</div>").toString();
+    }
+
+    private static String generated(String html) {
+        return new CompiledProgramGenerator().generate(
+                new RenderProgramCompiler(new ExpressionParser()).compile(new HtmlTemplateParser().parse(resource(html))),
+                "gen", "Page");
+    }
+
     private static String outcome(HarmoniaTemplateEngine engine, RenderContext context) {
         try {
             return engine.renderTemplate("page.html", context);

@@ -22,6 +22,10 @@ handed back to the interpreter one element or expression at a time. A compiled e
 missing or unresolved value also falls back to the interpreter for that expression, so the unresolved-value
 policies (`THROW`, `EMPTY`, `LOG`, `ORIGINAL`) and error messages are unchanged.
 
+A very large template can exceed the JVM limit of 64 KiB of bytecode per method. The build detects this
+with a trial compilation of any sizeable renderer, logs the template, and leaves it interpreted instead of
+failing the build.
+
 ## Safety
 
 A generated class carries the digest of its template and its instruction count. If the template does not
