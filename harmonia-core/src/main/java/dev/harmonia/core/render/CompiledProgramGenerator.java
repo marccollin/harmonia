@@ -45,6 +45,7 @@ import java.util.Set;
  */
 public final class CompiledProgramGenerator {
     private static final int MAX_CONSTANT = 16_000;
+    private static final int CHUNK = 150;
     private static final Set<String> STRUCTURAL = Set.of("comp:each", "comp:if", "comp:unless", "comp:text", "comp:utext");
     private static final Set<String> OPERATORS =
             Set.of("+", "==", "!=", "<", "<=", ">", ">=", "and", "or");
@@ -57,9 +58,7 @@ public final class CompiledProgramGenerator {
         PreparedPrograms prepared = preparation.prepare(List.of(program));
         ValueResolver resolver = new ValueResolver(new ExpressionEvaluator(type -> Optional.empty()), parser);
         Emitter emitter = new Emitter(prepared, preparation, new StartTagWriter(resolver, new Interpolator(resolver)));
-        for (RenderInstruction instruction : program.instructions()) {
-            emitter.instruction(instruction);
-        }
+        emitter.children(program.instructions(), 1);
         emitter.flush(1);
         String path = program.template().resource().logicalPath();
         StringBuilder source = new StringBuilder();
@@ -180,6 +179,8 @@ public final class CompiledProgramGenerator {
         private final List<Integer> fragmentSites = new ArrayList<>();
         private final List<Integer> fragmentLengths = new ArrayList<>();
         private final Map<String, String> decimals = new LinkedHashMap<>();
+        /** One property site per property name keeps the constructor small in very large templates. */
+        private final Map<String, String> sites = new LinkedHashMap<>();
         private int site;
         private int ids;
 
@@ -214,8 +215,76 @@ public final class CompiledProgramGenerator {
             code.append(indent(level)).append(text).append('\n');
         }
 
-        void instruction(RenderInstruction instruction) {
-            emit(instruction, 1);
+        /**
+         * Emits sibling instructions. A long list is split into helper methods of at most CHUNK
+         * instructions so that no generated method approaches the JVM limit of 64 KiB of bytecode.
+         */
+        void children(List<RenderInstruction> list, int level) {
+            int total = 0;
+            for (RenderInstruction child : list) {
+                total += 1 + count(child);
+            }
+            if (total <= CHUNK) {
+                list.forEach(child -> emit(child, level));
+                return;
+            }
+            List<RenderInstruction> group = new ArrayList<>();
+            int size = 0;
+            for (RenderInstruction child : list) {
+                int weight = 1 + count(child);
+                if (weight > CHUNK) {
+                    outline(group, level);
+                    group.clear();
+                    size = 0;
+                    emit(child, level);
+                    continue;
+                }
+                if (size + weight > CHUNK) {
+                    outline(group, level);
+                    group.clear();
+                    size = 0;
+                }
+                group.add(child);
+                size += weight;
+            }
+            outline(group, level);
+        }
+
+        /** Emits {@code group} as its own method, passing the loop variables currently in scope. */
+        private void outline(List<RenderInstruction> group, int level) {
+            if (group.isEmpty()) {
+                return;
+            }
+            flush(level);
+            StringBuilder savedCode = code;
+            StringBuilder savedPending = pending;
+            Map<String, String> savedRoots = rootLocals;
+            code = new StringBuilder();
+            pending = new StringBuilder();
+            rootLocals = new LinkedHashMap<>();
+            group.forEach(child -> emit(child, 1));
+            flush(1);
+            String body = roots() + code;
+            code = savedCode;
+            pending = savedPending;
+            rootLocals = savedRoots;
+            Set<String> locals = new LinkedHashSet<>();
+            scope.values().stream().filter(local -> local != null).sorted().forEach(locals::add);
+            int id = ids++;
+            StringBuilder declaration = new StringBuilder();
+            StringBuilder arguments = new StringBuilder();
+            for (String local : locals) {
+                declaration.append(", ").append(local.startsWith("state")
+                        ? "dev.harmonia.core.render.RenderFrame.IterationState " : "Object ").append(local);
+                arguments.append(", ").append(local);
+            }
+            methods.append("  private void c").append(id)
+                    .append("(CompiledRuntime rt, dev.harmonia.core.render.RenderFrame frame,")
+                    .append(" dev.harmonia.api.render.RenderContext ctx, Appendable out,")
+                    .append(" java.util.Map<String, dev.harmonia.api.render.SlotContent> slots")
+                    .append(declaration).append(") throws java.io.IOException {\n").append(body).append("  }\n");
+            code.append(indent(level)).append("c").append(id).append("(rt, frame, ctx, out, slots")
+                    .append(arguments).append(");\n");
         }
 
         // ---- expressions -------------------------------------------------------------------------
@@ -294,12 +363,15 @@ public final class CompiledProgramGenerator {
                 }
                 if (expression instanceof Expression.Property property) {
                     String target = write(property.target());
-                    int id = ids++;
-                    fields.append("  private final ").append(EVALUATOR).append(".PropertySite p").append(id)
-                            .append(" = new ").append(EVALUATOR).append(".PropertySite(")
-                            .append(literal(property.name())).append(");\n");
+                    String site = sites.computeIfAbsent(property.name(), name -> {
+                        String field = "p" + sites.size();
+                        fields.append("  private final ").append(EVALUATOR).append(".PropertySite ").append(field)
+                                .append(" = new ").append(EVALUATOR).append(".PropertySite(")
+                                .append(literal(name)).append(");\n");
+                        return field;
+                    });
                     String result = temporary();
-                    line("Object " + result + " = rt.read(p" + id + ", " + target + ");");
+                    line("Object " + result + " = rt.read(" + site + ", " + target + ");");
                     line("if (" + result + " == F) return F;");
                     return result;
                 }
@@ -689,9 +761,7 @@ public final class CompiledProgramGenerator {
                     textDirective(meta.utext(), "utext", null, current, inner);
                     site += descendants(element);
                 } else {
-                    for (RenderInstruction child : element.children()) {
-                        emit(child, inner);
-                    }
+                    children(element.children(), inner);
                 }
                 constant("</" + target.name() + ">");
             } else {

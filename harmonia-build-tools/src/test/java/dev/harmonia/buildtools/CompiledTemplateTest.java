@@ -121,9 +121,19 @@ class CompiledTemplateTest {
     }
 
     @Test
-    void oversizedRendererIsDetectedBeforeItBreaksTheBuild() throws Exception {
-        assertEquals(null, RegistryGenerator.fitsInAClass(generated(rows(10)), "gen", "Page"));
-        assertEquals("code too large", RegistryGenerator.fitsInAClass(generated(rows(3000)), "gen", "Page"));
+    void largeTemplatesAreSplitIntoSmallMethodsAndStillMatchTheInterpreter(@TempDir Path directory) throws Exception {
+        String html = "<ul comp:each=\"v, st : ${list}\" class=\"o\">" + rows(1500)
+                + "<li comp:text=\"${st.count}\">n</li></ul>";
+        SourceResource page = resource(html);
+        Map<String, SourceResource> resources = Map.of("page.html", page);
+        Map<String, Object> variables = Map.of("x", 700, "list", List.of(Map.of("name", "<a>"), Map.of("name", "b")));
+        RenderContext context = RenderContext.strict(variables);
+
+        List<CompiledTemplate> compiled = compile(directory, page);
+
+        assertEquals(
+                new HarmoniaTemplateEngine(resources, registry(List.of()), false).renderTemplate("page.html", context),
+                new HarmoniaTemplateEngine(resources, registry(compiled), true).renderTemplate("page.html", context));
     }
 
     private static String rows(int count) {
