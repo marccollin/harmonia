@@ -82,6 +82,7 @@ public final class ComponentCycleDetector {
                 String name = element.name();
                 if (name.regionMatches(true, 0, "comp:", 0, 5)
                         && !name.equalsIgnoreCase("comp:slot")
+                        && !name.equalsIgnoreCase("comp:block")
                         && !name.equalsIgnoreCase("comp:fill")) {
                     String target = name.substring(5);
                     if (known.contains(target)) calls.add(new Edge(target, element.span()));

@@ -396,6 +396,7 @@ public final class TemplateTypeValidator {
         String name = element.name();
         if (!name.regionMatches(true, 0, "comp:", 0, 5)
                 || name.equalsIgnoreCase("comp:slot")
+                || name.equalsIgnoreCase("comp:block")
                 || name.equalsIgnoreCase("comp:fill")) {
             return Optional.empty();
         }

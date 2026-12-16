@@ -63,6 +63,15 @@ class CompiledModePerformanceTest {
         assertTrue(html.contains(">with<") && html.contains(">unless<") && !html.contains("hidden"), html);
     }
 
+    @org.junit.jupiter.api.Test
+    void blocksRenderTheirContentWithoutAnElement() {
+        RenderContext context = context(3);
+        String html = compiled.renderTemplate("block.html", context);
+        assertEquals(interpreted.renderTemplate("block.html", context), html);
+        assertTrue(html.contains("<b>late 1</b>;<i>next 2</i>;<i>next 3</i>;"), html);
+        assertTrue(html.contains("with") && !html.contains("hidden") && !html.contains("comp:"), html);
+    }
+
     private static RenderContext context(int rows) {
         List<BenchmarkPage.Order> orders = new ArrayList<>();
         for (int i = 0; i < rows; i++) {

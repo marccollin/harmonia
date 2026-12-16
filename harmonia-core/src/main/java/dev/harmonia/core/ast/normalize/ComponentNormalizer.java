@@ -15,6 +15,9 @@ import java.util.Set;
  * Parameter and fill source order remains the order in the original node.
  */
 public final class ComponentNormalizer {
+    private static final Set<String> BLOCK_DIRECTIVES =
+            Set.of("comp:each", "comp:with", "comp:if", "comp:unless", "comp:switch", "comp:case");
+
     public Template normalize(Template template) {
         return new Template(template.resource(), normalizeNodes(template.nodes()));
     }
@@ -38,6 +41,14 @@ public final class ComponentNormalizer {
         if (!name.startsWith("comp:")) return;
         if (name.equals("comp:fill")) {
             requireAttribute(element, "slot");
+        } else if (name.equals("comp:block")) {
+            for (AttributeNode attribute : element.attributes()) {
+                String attributeName = attribute.name().toLowerCase(Locale.ROOT);
+                if (!BLOCK_DIRECTIVES.contains(attributeName)) {
+                    throw invalid(element, "comp:block only accepts comp:each, comp:with, comp:if, comp:unless,"
+                            + " comp:switch and comp:case, not " + attribute.name());
+                }
+            }
         } else if (name.equals("comp:slot")) {
             requireAttribute(element, "name");
         } else {

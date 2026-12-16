@@ -246,6 +246,14 @@ public final class RenderProgramExecutor {
             renderCall(compiledElement, meta, frame, context, output, slots);
             return;
         }
+        if (meta.kind() == ElementKind.BLOCK) {
+            if (meta.switchOn() != null) {
+                renderSwitch(compiledElement, meta.switchOn(), frame, context, output, slots);
+            } else {
+                renderInstructions(compiledElement.children(), frame, context, output, slots);
+            }
+            return;
+        }
         PreparedDirective rawDirective = meta.raw();
         boolean raw = rawDirective != null && ExpressionEvaluator.truthy(value(rawDirective, frame, context));
         tags.writeStart(element, prepared, frame, context, output);

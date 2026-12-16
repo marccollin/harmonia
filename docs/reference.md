@@ -72,6 +72,7 @@ Directives use the `comp:` prefix and are written on ordinary HTML elements.
 | `comp:class-NAME` | Add the named class when the expression is true |
 | `comp:switch` / `comp:case` | Render the first matching direct child case |
 | `comp:raw` | Preserve the element's subtree without Harmonia processing |
+| `<comp:block>` | Element that renders only its content, with no tag; accepts `each`, `with`, `if`, `unless`, `switch`, `case` |
 
 Example of local bindings and conditional attributes:
 
@@ -103,6 +104,10 @@ Switch cases are direct children; string values are quoted, and `*` is the defau
   <p comp:case="*">Unknown status</p>
 </section>
 ```
+
+`<comp:block comp:switch="${true}">` gives an if / else-if / else chain without a wrapping element;
+see the grammar for details. `comp:if` and `comp:unless` on one element are combined with AND, and
+repeating the same directive on an element is an error.
 
 The selector runs once. Cases use expression equality, render in first-match order, and do not
 fall through. At most one default case is allowed. Directives execute in this order:

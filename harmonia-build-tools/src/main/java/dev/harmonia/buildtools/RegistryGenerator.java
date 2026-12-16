@@ -214,6 +214,7 @@ public final class RegistryGenerator {
             if (node instanceof dev.harmonia.core.ast.template.ElementNode element) {
                 if (element.name().regionMatches(true, 0, "comp:", 0, 5)
                         && !element.name().equalsIgnoreCase("comp:slot")
+                        && !element.name().equalsIgnoreCase("comp:block")
                         && !element.name().equalsIgnoreCase("comp:fill")) {
                     result.add(element.name().substring(5));
                 }

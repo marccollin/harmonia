@@ -78,7 +78,11 @@ final class RenderPreparation {
         String name = element.name();
         ElementKind kind = name.equalsIgnoreCase("comp:slot")
                 ? ElementKind.SLOT
-                : name.startsWith("comp:") && !name.equalsIgnoreCase("comp:fill") ? ElementKind.CALL : ElementKind.PLAIN;
+                : name.equalsIgnoreCase("comp:block")
+                        ? ElementKind.BLOCK
+                        : name.startsWith("comp:") && !name.equalsIgnoreCase("comp:fill")
+                                ? ElementKind.CALL
+                                : ElementKind.PLAIN;
         return new PreparedElement(
                 directives, attributes, each, simpleAttributes, kind, values.get("comp:each"), values.get("comp:with"),
                 values.get("comp:if"), values.get("comp:unless"), values.get("comp:raw"), values.get("comp:text"),
