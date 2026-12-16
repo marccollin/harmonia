@@ -120,6 +120,15 @@ final class ValueResolver {
 
     private record WithBindings(String[] names, String[] expressions) {}
 
+    private static boolean hasDuplicates(String[] names) {
+        for (int index = 1; index < names.length; index++) {
+            for (int other = 0; other < index; other++) {
+                if (names[index].equals(names[other])) return true;
+            }
+        }
+        return false;
+    }
+
     private static final Map<String, WithBindings> WITH_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
 
     private static WithBindings parseBindings(String text) {
@@ -155,10 +164,18 @@ final class ValueResolver {
             parsed = parseBindings(text);
             WITH_CACHE.put(text, parsed);
         }
-        Map<String, Object> values = new LinkedHashMap<>();
-        for (int index = 0; index < parsed.names().length; index++) {
-            values.put(parsed.names()[index], value(parsed.expressions()[index], attribute.span(), frame, context));
+        int size = parsed.names().length;
+        Object[] values = new Object[size];
+        for (int index = 0; index < size; index++) {
+            values[index] = value(parsed.expressions()[index], attribute.span(), frame, context);
         }
-        return values;
+        if (hasDuplicates(parsed.names())) {
+            Map<String, Object> merged = new LinkedHashMap<>();
+            for (int index = 0; index < size; index++) {
+                merged.put(parsed.names()[index], values[index]);
+            }
+            return merged;
+        }
+        return new PackedMap<>(parsed.names(), values, size);
     }
 }

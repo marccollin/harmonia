@@ -177,8 +177,7 @@ public final class CompiledRuntime {
 
     /** Reads a variable bound before the renderer started, or {@link #FAIL} when it is missing. */
     public Object root(RenderFrame frame, String name) {
-        RenderFrame.Lookup found = frame.find(name);
-        return found.found() ? found.value() : FAIL;
+        return frame.get(name, FAIL);
     }
 
     public Object read(ExpressionEvaluator.PropertySite site, Object target) {

@@ -203,7 +203,7 @@ public final class RenderProgramExecutor {
         PreparedDirective with = meta.with();
         if (with != null) {
             Map<String, Object> locals = resolver.bindings(with.attribute(), frame, context);
-            RenderFrame.Scope scope = frame.push(locals);
+            RenderFrame.Scope scope = frame.pushOwned(locals);
             try {
                 renderElementWithoutWith(compiledElement, prepared, meta, frame, context, output, slots);
             } finally {
@@ -234,7 +234,7 @@ public final class RenderProgramExecutor {
             PreparedDirective text = meta.text();
             PreparedDirective unescaped = meta.utext();
             if (text != null) {
-                output.append(Escapers.text(ExpressionEvaluator.string(value(text, frame, context))));
+                Escapers.appendText(output, ExpressionEvaluator.string(value(text, frame, context)));
             } else if (unescaped != null) {
                 output.append(ExpressionEvaluator.string(value(unescaped, frame, context)));
             } else if (raw) {
