@@ -22,24 +22,58 @@ handed back to the interpreter one element or expression at a time. A compiled e
 missing or unresolved value also falls back to the interpreter for that expression, so the unresolved-value
 policies (`THROW`, `EMPTY`, `LOG`, `ORIGINAL`) and error messages are unchanged.
 
-A very large template can exceed the JVM limit of 64 KiB of bytecode per method. The build detects this
-with a trial compilation of any sizeable renderer, logs the template, and leaves it interpreted instead of
-failing the build.
+The JVM limits a method to 64 KiB of bytecode, so large templates are generated as several small methods
+(about 150 instructions each) that receive the enclosing loop variables as parameters; there is no practical
+template size limit. As a safety net, the build trial-compiles any sizeable renderer, and if it still does
+not fit it logs the template and leaves it interpreted instead of failing the build.
 
 ## Safety
 
 A generated class carries the digest of its template and its instruction count. If the template does not
 match (stale build output, edited resource), that template is interpreted.
 
-To turn the feature off, start the JVM with `-Dharmonia.compiled=false`.
+## Choosing compiled or interpreted mode
+
+Compiled mode is the default. There is nothing to enable: the Gradle or Maven plugin generates the renderers
+during the build, and the engine uses them when they are present.
+
+| You want | What to do |
+|---|---|
+| Compiled rendering (default) | Build with the Gradle plugin or the Maven plugin and run normally. |
+| Interpreted rendering everywhere | Start the JVM with `-Dharmonia.compiled=false`. The generated classes stay in the jar but are not used. |
+| Both in one JVM (tests, benchmarks) | Pass the flag to the constructor: `new HarmoniaTemplateEngine(resources, registry, true)` for compiled, `false` for interpreted. This takes precedence over the system property. |
+
+The engine falls back to the interpreter on its own, template by template, when no generated class exists
+(for example a template added after the build), when the template no longer matches the class generated
+for it, or when a renderer was too large to compile. In development mode, an edited template is therefore
+interpreted until the next build.
+
+To check which mode a build uses, look for the `Harmonia*Compiled*` classes in the output
+(`build/classes` for Gradle, `target/classes` for Maven, package `dev/harmonia/generated`).
 
 ## Performance
 
-On the benchmark application (200 rows, JDK 27), compared with the interpreter:
+All numbers come from the repository's benchmark application (`benchmarks/spring-boot`, an order table with
+a loop, conditionals, dynamic attributes and escaped text), on a developer machine.
+
+In-process rendering, 200 rows, compared with the interpreter:
 
 | Template | Speed-up |
 |---|---|
 | `orders.html` (no components) | about 3.5x |
-| `orders-components.html` (components and slots) | about 3.7x |
+| `orders-components.html` (components and slots) | about 3.7x to 4.3x |
 
-Results depend on the template and the JVM; measure with your own pages.
+Through Spring MVC and HTTP (wrk, 200 rows, JDK 27), where Tomcat and Spring add a fixed cost:
+
+| Engine | Requests/s | Allocation per request |
+|---|---|---|
+| Harmonia, compiled | about 16 800 | 115 KiB |
+| Harmonia, interpreted | about 11 000 | 139 KiB |
+| jte (precompiled) | about 20 300 | 142 KiB |
+| Thim | about 21 200 | 151 KiB |
+| Thymeleaf | about 2 000 | 1 918 KiB |
+
+Results depend on the template, the JVM and the hardware; measure with your own pages. To reproduce them,
+see the [benchmark README](../benchmarks/spring-boot/README.md): `/benchmark/harmonia` is compiled,
+`/benchmark/harmonia-interpreted` is the interpreter. `CompiledModePerformanceTest` fails the build if
+compiled rendering is less than 1.8 times faster than the interpreter.
