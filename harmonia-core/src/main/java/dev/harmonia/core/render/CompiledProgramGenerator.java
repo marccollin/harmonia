@@ -554,7 +554,7 @@ public final class CompiledProgramGenerator {
                 }
                 String fast = null;
                 String text = attribute.value().trim();
-                if (text.startsWith("${") && text.endsWith("}") && index < meta.attributes().size()) {
+                if (text.startsWith("${") && Interpolator.isSingleExpression(text) && index < meta.attributes().size()) {
                     PreparedValue value = meta.attributes().get(index).value();
                     fast = value == null || value.message() != null ? null : expression(value.expression());
                 }

@@ -115,7 +115,7 @@ final class RenderPreparation {
                     Interpolation interpolation = Interpolator.hasExpression(attribute.value())
                             ? compileInterpolation(attribute.value(), attribute.valueSpan())
                             : null;
-                    PreparedValue value = Interpolator.isExpression(attribute.value())
+                    PreparedValue value = Interpolator.isSingleExpression(attribute.value())
                             ? compileValue(attribute.value(), attribute.valueSpan())
                             : null;
                     PreparedAttribute preparedAttribute = new PreparedAttribute(

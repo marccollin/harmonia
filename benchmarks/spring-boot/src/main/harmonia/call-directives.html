@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <body>
-<comp:status-badge comp:each="order : ${orders}" label="${order.status}" tone="${order.delayed ? 'danger' : 'ok'}"></comp:status-badge>
+<comp:status-badge comp:each="order, st : ${orders}" label="${order.status} #${st.count}" tone="${order.delayed ? 'danger' : 'ok'}"></comp:status-badge>
 <comp:status-badge comp:with="shown=${'with'}" label="${shown}" tone="ok"></comp:status-badge>
 <comp:status-badge comp:if="${false}" label="hidden" tone="ok"></comp:status-badge>
 <comp:status-badge comp:unless="${false}" label="unless" tone="ok"></comp:status-badge>

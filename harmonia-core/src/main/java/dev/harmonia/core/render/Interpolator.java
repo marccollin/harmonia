@@ -10,7 +10,7 @@ import dev.harmonia.core.render.PreparedPrograms.InterpolationValue;
 import dev.harmonia.core.source.SourceSpan;
 
 /** Renders text containing {@code ${}}, {@code @{}} and {@code #{}} expressions. */
-final class Interpolator {
+public final class Interpolator {
     private final ValueResolver resolver;
 
     Interpolator(ValueResolver resolver) {
@@ -116,5 +116,11 @@ final class Interpolator {
     static boolean isExpression(String source) {
         String trimmed = source.trim();
         return trimmed.startsWith("${") || trimmed.startsWith("@{") || trimmed.startsWith("#{");
+    }
+
+    /** True when {@code source} is exactly one expression, as opposed to text mixing several. */
+    public static boolean isSingleExpression(String source) {
+        String trimmed = source.trim();
+        return isExpression(trimmed) && closingBrace(trimmed, 2) == trimmed.length() - 1;
     }
 }

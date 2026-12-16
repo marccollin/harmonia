@@ -530,8 +530,7 @@ public final class TemplateTypeValidator {
     }
 
     private static boolean isCompleteValue(String value) {
-        return (value.startsWith("${") || value.startsWith("@{") || value.startsWith("#{"))
-                && value.endsWith("}");
+        return dev.harmonia.core.render.Interpolator.isSingleExpression(value);
     }
 
     private static final class Accumulator {

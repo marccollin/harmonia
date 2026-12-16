@@ -7,6 +7,7 @@ import dev.harmonia.core.ast.template.AttributeNode;
 import dev.harmonia.core.ast.template.ElementNode;
 import dev.harmonia.core.expression.ExpressionEvaluator;
 import dev.harmonia.core.parser.expression.ExpressionParser;
+import dev.harmonia.core.render.PreparedPrograms.Interpolation;
 import dev.harmonia.core.render.PreparedPrograms.EachSpec;
 import dev.harmonia.core.render.PreparedPrograms.ElementKind;
 import dev.harmonia.core.render.PreparedPrograms.PreparedDirective;
@@ -89,6 +90,10 @@ public final class RenderProgramExecutor {
         fragments = boundFragments;
         compiled = bound;
         return bound.size();
+    }
+
+    String interpolate(AttributeNode attribute, Interpolation prepared, RenderFrame frame, RenderContext context) {
+        return interpolator.interpolate(attribute.value(), attribute.span(), frame, context, true, false, prepared);
     }
 
     Object value(AttributeNode attribute, RenderFrame frame, RenderContext context) {

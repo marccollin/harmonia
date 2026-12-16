@@ -59,7 +59,7 @@ class CompiledModePerformanceTest {
         RenderContext context = context(3);
         String html = compiled.renderTemplate("call-directives.html", context);
         assertEquals(interpreted.renderTemplate("call-directives.html", context), html);
-        assertTrue(html.contains(">Delayed<") && html.contains(">Ready<"), html);
+        assertTrue(html.contains(">Delayed #1<") && html.contains(">Ready #2<") && html.contains(">Ready #3<"), html);
         assertTrue(html.contains(">with<") && html.contains(">unless<") && !html.contains("hidden"), html);
     }
 

@@ -9,6 +9,7 @@ import dev.harmonia.api.render.RenderingException;
 import dev.harmonia.api.render.SlotContent;
 import dev.harmonia.core.ast.template.AttributeNode;
 import dev.harmonia.core.ast.template.ElementNode;
+import dev.harmonia.core.render.PreparedPrograms.Interpolation;
 import dev.harmonia.core.render.PreparedPrograms.PreparedElement;
 import dev.harmonia.core.render.PreparedPrograms.PreparedValue;
 import dev.harmonia.core.render.program.RenderInstruction;
@@ -99,7 +100,8 @@ public final class ComponentRenderer {
     private record CallPlan(Param[] parameters, Default[] defaults, SlotPlan slots) {
     }
 
-    private record Param(String name, AttributeNode attribute, boolean expression, PreparedValue prepared) {
+    private record Param(
+            String name, AttributeNode attribute, boolean expression, PreparedValue prepared, Interpolation interpolation) {
     }
 
     private record Default(String name, Object value) {
@@ -131,7 +133,9 @@ public final class ComponentRenderer {
             boolean expression = isExpression(attribute.value());
             PreparedValue prepared = expression && index < meta.attributes().size()
                     ? meta.attributes().get(index).value() : null;
-            params.add(new Param(name, attribute, expression, prepared));
+            Interpolation interpolation = !expression && Interpolator.hasExpression(attribute.value())
+                    && index < meta.attributes().size() ? meta.attributes().get(index).interpolation() : null;
+            params.add(new Param(name, attribute, expression, prepared, interpolation));
         }
         List<Default> missing = new ArrayList<>();
         for (ParameterContract parameter : target.contract().parameters()) {
@@ -199,7 +203,9 @@ public final class ComponentRenderer {
             if (precomputed != null && precomputed[index] != CompiledRuntime.FAIL) {
                 value = precomputed[index];
             } else if (!param.expression()) {
-                value = param.attribute().value();
+                value = Interpolator.hasExpression(param.attribute().value())
+                        ? executor.interpolate(param.attribute(), param.interpolation(), caller, context)
+                        : param.attribute().value();
             } else if (param.prepared() != null) {
                 value = executor.value(param.prepared(), caller, context);
             } else {
@@ -226,8 +232,7 @@ public final class ComponentRenderer {
     }
 
     private static boolean isExpression(String value) {
-        String source = value.trim();
-        return (source.startsWith("${") || source.startsWith("@{") || source.startsWith("#{")) && source.endsWith("}");
+        return Interpolator.isSingleExpression(value);
     }
 
     public void render(
@@ -355,8 +360,11 @@ public final class ComponentRenderer {
     }
 
     private Object value(AttributeNode attribute, RenderFrame caller, RenderContext context) {
-        return isExpression(attribute.value())
-                ? executor.value(attribute, caller, context)
+        if (isExpression(attribute.value())) {
+            return executor.value(attribute, caller, context);
+        }
+        return Interpolator.hasExpression(attribute.value())
+                ? executor.interpolate(attribute, null, caller, context)
                 : attribute.value();
     }
 
