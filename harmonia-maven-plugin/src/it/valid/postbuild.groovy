@@ -23,3 +23,5 @@ def render = { boolean compiled ->
 def interpreted = render(false)
 assert interpreted.contains('<h2>Welcome</h2>')
 assert render(true) == interpreted
+
+assert !new File(classes, 'dev/harmonia/generated/HarmoniaExampleAppCompiled9.class').exists()
