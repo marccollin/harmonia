@@ -590,7 +590,7 @@ public final class CompiledProgramGenerator {
                     constant(text.text());
                 } else {
                     String value = interpolationValue((InterpolationValue) parts.get(index), current, -1, index, level);
-                    statement(level, "out.append(dev.harmonia.core.render.Escapers.text(" + value + "));");
+                    statement(level, "dev.harmonia.core.render.Escapers.appendText(out, " + value + ");");
                 }
             }
         }
@@ -718,8 +718,9 @@ public final class CompiledProgramGenerator {
             statement(level, "if (" + value + " == F) {");
             statement(level + 1, slow);
             statement(level, "} else {");
-            statement(level + 1, "out.append(" + (escaper == null ? rendered : "dev.harmonia.core.render." + escaper
-                    + "(" + rendered + ")") + ");");
+            statement(level + 1, escaper == null
+                    ? "out.append(" + rendered + ");"
+                    : "dev.harmonia.core.render.Escapers.appendText(out, " + rendered + ");");
             statement(level, "}");
         }
 
@@ -814,7 +815,7 @@ public final class CompiledProgramGenerator {
                     statement(level, "if (" + local + " != null) {");
                     constant(" " + attribute.name().substring("comp:attr-".length()) + "=\"");
                     flush(level + 1);
-                    statement(level + 1, "out.append(dev.harmonia.core.render.Escapers.attribute(" + local + ", '\"'));");
+                    statement(level + 1, "dev.harmonia.core.render.Escapers.appendAttribute(out, " + local + ", '\"');");
                     constant("\"");
                     flush(level + 1);
                     statement(level, "}");
@@ -832,7 +833,7 @@ public final class CompiledProgramGenerator {
                     constant("\"");
                 } else if (Interpolator.hasExpression(attribute.value())) {
                     constant(" " + attribute.name() + "=\"");
-                    statement(level, "out.append(dev.harmonia.core.render.Escapers.attribute(" + local + ", '\"'));");
+                    statement(level, "dev.harmonia.core.render.Escapers.appendAttribute(out, " + local + ", '\"');");
                     constant("\"");
                 } else {
                     constant(" " + attribute.name());

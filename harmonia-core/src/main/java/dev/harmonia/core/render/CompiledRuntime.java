@@ -165,7 +165,7 @@ public final class CompiledRuntime {
     }
 
     public void text(int site, RenderFrame frame, RenderContext context, Appendable output) throws IOException {
-        output.append(Escapers.text(ExpressionEvaluator.string(value(metas[site].text(), frame, context))));
+        Escapers.appendText(output, ExpressionEvaluator.string(value(metas[site].text(), frame, context)));
     }
 
     public void utext(int site, RenderFrame frame, RenderContext context, Appendable output) throws IOException {

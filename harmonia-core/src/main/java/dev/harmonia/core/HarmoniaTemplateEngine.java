@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Compiles a fixed set of template resources at construction and renders from their prepared programs.
@@ -27,6 +28,8 @@ import java.util.Objects;
  */
 public final class HarmoniaTemplateEngine implements TemplateEngine {
     private final Map<String, RenderProgram> templates;
+    /** Length of the last in-memory render of each template, used to size the next buffer. */
+    private final Map<String, AtomicInteger> sizes;
     private final RenderProgramExecutor executor;
     private final ComponentRenderer components;
 
@@ -64,6 +67,9 @@ public final class HarmoniaTemplateEngine implements TemplateEngine {
         RenderProgramCompiler compiler = new RenderProgramCompiler(expressions);
         resources.forEach((name, resource) -> programs.put(name, compiler.compile(parser.parse(resource))));
         templates = Map.copyOf(programs);
+        Map<String, AtomicInteger> hints = new LinkedHashMap<>();
+        templates.keySet().forEach(name -> hints.put(name, new AtomicInteger(256)));
+        sizes = Map.copyOf(hints);
         executor = new RenderProgramExecutor(new ExpressionEvaluator(accessors), expressions);
         executor.prepare(templates.values());
         components = registry == null ? null : new ComponentRenderer(registry, templates, executor);
@@ -78,6 +84,22 @@ public final class HarmoniaTemplateEngine implements TemplateEngine {
         Map<String, SourceResource> resources = new LinkedHashMap<>();
         templates.forEach((path, content) -> resources.put(path, SourceResource.of(path, content, ResourceOrigin.APPLICATION, null)));
         return new HarmoniaTemplateEngine(resources, type -> java.util.Optional.empty());
+    }
+
+    @Override
+    public String renderTemplate(String template, RenderContext context) {
+        AtomicInteger hint = sizes.get(template);
+        if (hint == null) {
+            return TemplateEngine.super.renderTemplate(template, context);
+        }
+        StringBuilder output = new StringBuilder(hint.get() + 64);
+        try {
+            renderTemplate(template, context, output);
+        } catch (IOException exception) {
+            throw new RenderingException("Unexpected failure writing to an in-memory buffer", exception);
+        }
+        hint.set(output.length());
+        return output.toString();
     }
 
     @Override
