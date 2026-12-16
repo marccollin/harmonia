@@ -160,6 +160,7 @@ public final class RegistryGenerator {
                 ? "type -> java.util.Optional.empty()"
                 : "new " + snapshot.accessorRegistry() + "()";
         RegistrySourceGenerator generator = new RegistrySourceGenerator();
+        List<String> compiledClasses = writeCompiledTemplates(stem, packageName, templates);
         writeJava(moduleClass, generator.moduleSource(
                 request.moduleId(),
                 moduleClass,
@@ -168,6 +169,7 @@ public final class RegistryGenerator {
                 accessors,
                 snapshot.staticTypes(),
                 snapshot.entryPoints(),
+                compiledClasses,
                 version.major(),
                 version.minor()));
         List<String> registries = new ArrayList<>();
@@ -219,6 +221,27 @@ public final class RegistryGenerator {
             }
         }
         return result.stream().distinct().sorted().toList();
+    }
+
+    private List<String> writeCompiledTemplates(
+            String stem, String packageName, List<dev.harmonia.core.ast.template.Template> templates)
+            throws IOException {
+        dev.harmonia.core.render.program.RenderProgramCompiler compiler =
+                new dev.harmonia.core.render.program.RenderProgramCompiler(
+                        new dev.harmonia.core.parser.expression.ExpressionParser());
+        dev.harmonia.core.render.CompiledProgramGenerator generator =
+                new dev.harmonia.core.render.CompiledProgramGenerator();
+        List<dev.harmonia.core.ast.template.Template> ordered = templates.stream()
+                .sorted(java.util.Comparator.comparing(template -> template.resource().logicalPath()))
+                .toList();
+        List<String> classes = new ArrayList<>();
+        for (int index = 0; index < ordered.size(); index++) {
+            String simpleName = "Harmonia" + stem + "Compiled" + index;
+            writeJava(packageName + "." + simpleName,
+                    generator.generate(compiler.compile(ordered.get(index)), packageName, simpleName));
+            classes.add(packageName + "." + simpleName);
+        }
+        return classes;
     }
 
     private void writeJava(String className, String source) throws IOException {

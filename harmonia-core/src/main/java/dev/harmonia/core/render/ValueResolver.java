@@ -30,6 +30,10 @@ final class ValueResolver {
         this.expressions = expressions;
     }
 
+    ExpressionEvaluator evaluator() {
+        return evaluator;
+    }
+
     PreparedPrograms prepared() {
         return prepared;
     }

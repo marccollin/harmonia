@@ -262,6 +262,7 @@ covered in the [Spring Boot](docs/spring.md), [Quarkus](docs/quarkus.md) and
 | [Testkit](harmonia-testkit/README.md) | Shared fixtures and assertion helpers. |
 | [Native image](docs/native-image.md) | Generated access and resource registration. |
 | [Fragment caching](docs/caching.md) | Cache identity and isolation requirements. |
+| [Compiled templates](docs/compiled-templates.md) | Build-time generated renderers and what stays interpreted. |
 | [Benchmarks](benchmarks/spring-boot/README.md) | Workload, methodology and performance comparisons. |
 
 Run the executable documentation examples and compile the basic framework samples:

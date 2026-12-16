@@ -30,4 +30,9 @@ public interface ComponentRegistry {
     default List<TemplateEntryPointContract> templateEntryPoints() {
         return List.of();
     }
+
+    /** Build-time generated renderers; templates without one are interpreted. */
+    default List<CompiledTemplate> compiledTemplates() {
+        return List.of();
+    }
 }

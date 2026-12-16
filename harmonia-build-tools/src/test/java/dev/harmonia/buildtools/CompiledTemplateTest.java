@@ -1,0 +1,180 @@
+package dev.harmonia.buildtools;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.harmonia.api.access.ModelAccessorRegistry;
+import dev.harmonia.api.registry.CompiledTemplate;
+import dev.harmonia.api.registry.ComponentContract;
+import dev.harmonia.api.registry.ComponentRegistry;
+import dev.harmonia.api.registry.RegistryVersion;
+import dev.harmonia.api.render.RenderContext;
+import dev.harmonia.api.render.RenderDiagnosticSink;
+import dev.harmonia.api.render.UnresolvedValuePolicy;
+import dev.harmonia.api.render.MessageResolver;
+import dev.harmonia.core.HarmoniaTemplateEngine;
+import dev.harmonia.core.ast.template.Template;
+import dev.harmonia.core.parser.html.HtmlTemplateParser;
+import dev.harmonia.core.parser.expression.ExpressionParser;
+import dev.harmonia.core.render.CompiledProgramGenerator;
+import dev.harmonia.core.render.program.RenderProgramCompiler;
+import dev.harmonia.core.source.ResourceOrigin;
+import dev.harmonia.core.source.SourceResource;
+import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class CompiledTemplateTest {
+    private static final String PAGE = """
+            <!DOCTYPE html>
+            <html><head><title comp:text="${title}">t</title><!-- note --></head>
+            <body class="page wide" data-x='1'>
+            <h1 id="main" comp:utext="${raw}">x</h1>
+            <ul>
+            <li comp:each="item, st : ${items}" class="row" comp:class-odd="${st.odd}" comp:class-big="${item.size > 3}"
+                comp:attr-data-n="${item.name}" title="Item ${st.count}: ${item.name}">
+              <span comp:if="${st.first}">first</span><span comp:unless="${st.first}">next</span>
+              <a href="/items/${item.name}" comp:attr-hidden="${item.hidden}">${item.name} &amp; co</a>
+              <br><input type="text" value="${item.name}" disabled>
+            </li>
+            </ul>
+            <p comp:if="${missing}">never</p>
+            <div comp:with="x=${title}"><b>${x}</b></div>
+            <pre comp:raw="true"><i>${untouched}</i></pre>
+            <p comp:class-a="${true}" comp:class-b="${false}">tail</p>
+            </body></html>
+            """;
+
+    @Test
+    void generatedRendererMatchesInterpreterByteForByte(@TempDir Path directory) throws Exception {
+        Map<String, Object> variables = new LinkedHashMap<>();
+        variables.put("title", "A <b> & \"c\"");
+        variables.put("raw", "<em>raw</em>");
+        variables.put("missing", false);
+        variables.put("untouched", "u");
+        variables.put("items", List.of(
+                Map.of("name", "ab", "size", 2, "hidden", false),
+                Map.of("name", "<xyz>", "size", 5, "hidden", true),
+                Map.of("name", "q\"r", "size", 4, "hidden", "yes")));
+        Map<String, SourceResource> resources = Map.of("page.html", resource(PAGE));
+
+        HarmoniaTemplateEngine interpreted = new HarmoniaTemplateEngine(resources, registry(List.of()), false);
+        List<CompiledTemplate> compiled = compile(directory, resources.get("page.html"));
+        HarmoniaTemplateEngine generated = new HarmoniaTemplateEngine(resources, registry(compiled), true);
+
+        String expected = interpreted.renderTemplate("page.html", RenderContext.strict(variables));
+        assertTrue(expected.contains("class=\"row odd big\"") || expected.contains("class=\"row big\""), expected);
+        assertEquals(expected, generated.renderTemplate("page.html", RenderContext.strict(variables)));
+    }
+
+    @Test
+    void staleRendererIsIgnoredAndTheTemplateIsInterpreted(@TempDir Path directory) throws Exception {
+        SourceResource original = resource("<p comp:text=\"${v}\">old</p>");
+        List<CompiledTemplate> compiled = compile(directory, original);
+        SourceResource edited = resource("<p comp:text=\"${v}\">new</p><i>edited</i>");
+
+        HarmoniaTemplateEngine engine =
+                new HarmoniaTemplateEngine(Map.of("page.html", edited), registry(compiled), true);
+
+        assertEquals("<p>x</p><i>edited</i>", engine.renderTemplate("page.html", RenderContext.strict(Map.of("v", "x"))));
+        assertNotEquals(original.sha256(), edited.sha256());
+    }
+
+    @Test
+    void fastPathMatchesInterpreterForNullsAndUnresolvedValuesUnderEveryPolicy(@TempDir Path directory)
+            throws Exception {
+        SourceResource page = resource("""
+                <p comp:text="${a + b}">1</p><p comp:text="${missing}">2</p><p comp:text="${n.x}">3</p>
+                <p comp:text="${n ?: 'dflt'}">4</p><p comp:text="${a > 1 ? 'big' : 'small'}">5</p>
+                <p comp:if="${a > 1 and b < 5 or missing}">6</p><p comp:unless="${n}">7</p>
+                <p comp:text="${-a}">8</p><p comp:text="${a == 2 ? s : not b}">9</p>
+                <i comp:each="v : ${list}" comp:text="${v.q ?: v}">10</i><b>${missing} ${a + 1} ${n.x}</b>
+                <u title="a ${missing} b ${s}" comp:attr-data-x="${n.x}" comp:class-k="${missing}">11</u>
+                """);
+        Map<String, SourceResource> resources = Map.of("page.html", page);
+        List<CompiledTemplate> compiled = compile(directory, page);
+        Map<String, Object> variables = new LinkedHashMap<>();
+        variables.put("a", 2);
+        variables.put("b", 3);
+        variables.put("s", "str");
+        variables.put("n", null);
+        variables.put("list", List.of(Map.of("q", "x"), Map.of("z", 1), "plain"));
+        for (UnresolvedValuePolicy policy : UnresolvedValuePolicy.values()) {
+            RenderContext context = new RenderContext(
+                    variables, Locale.ROOT, policy, RenderDiagnosticSink.NO_OP, MessageResolver.NONE);
+            String expected = outcome(new HarmoniaTemplateEngine(resources, registry(List.of()), false), context);
+            String actual = outcome(new HarmoniaTemplateEngine(resources, registry(compiled), true), context);
+            assertEquals(expected, actual, policy.name());
+        }
+    }
+
+    private static String outcome(HarmoniaTemplateEngine engine, RenderContext context) {
+        try {
+            return engine.renderTemplate("page.html", context);
+        } catch (RuntimeException failure) {
+            return failure.getClass().getName() + ": " + failure.getMessage();
+        }
+    }
+
+    private static SourceResource resource(String content) {
+        return SourceResource.of("page.html", content, ResourceOrigin.APPLICATION, null);
+    }
+
+    private static List<CompiledTemplate> compile(Path directory, SourceResource resource) throws Exception {
+        Template template = new HtmlTemplateParser().parse(resource);
+        String source = new CompiledProgramGenerator().generate(
+                new RenderProgramCompiler(new ExpressionParser()).compile(template), "gen", "Page");
+        Path file = directory.resolve("gen/Page.java");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, source);
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        String classpath = System.getProperty("java.class.path");
+        int status = compiler.run(null, null, null, "-cp", classpath, "-d", directory.toString(), file.toString());
+        assertEquals(0, status, source);
+        URLClassLoader loader = new URLClassLoader(new URL[] {directory.toUri().toURL()},
+                CompiledTemplateTest.class.getClassLoader());
+        List<CompiledTemplate> result = new ArrayList<>();
+        result.add((CompiledTemplate) loader.loadClass("gen.Page").getDeclaredConstructor().newInstance());
+        return result;
+    }
+
+    private static ComponentRegistry registry(List<CompiledTemplate> compiled) {
+        return new ComponentRegistry() {
+            public RegistryVersion version() {
+                return new RegistryVersion(1, 0);
+            }
+
+            public String moduleId() {
+                return "test";
+            }
+
+            public List<ComponentContract> components() {
+                return List.of();
+            }
+
+            public ModelAccessorRegistry accessors() {
+                return type -> java.util.Optional.empty();
+            }
+
+            public List<String> templateResources() {
+                return List.of("page.html");
+            }
+
+            public List<CompiledTemplate> compiledTemplates() {
+                return compiled;
+            }
+        };
+    }
+}

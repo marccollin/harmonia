@@ -56,6 +56,22 @@ public final class RegistrySourceGenerator {
             List<TemplateEntryPointContract> entryPoints,
             int major,
             int minor) {
+        return moduleSource(
+                moduleId, className, components, resources, accessorsExpression, staticTypes, entryPoints,
+                List.of(), major, minor);
+    }
+
+    public String moduleSource(
+            String moduleId,
+            String className,
+            List<ComponentContract> components,
+            List<String> resources,
+            String accessorsExpression,
+            List<StaticTypeContract> staticTypes,
+            List<TemplateEntryPointContract> entryPoints,
+            List<String> compiledClasses,
+            int major,
+            int minor) {
         int separator = className.lastIndexOf('.');
         String packageName = separator < 0 ? "" : className.substring(0, separator);
         String simpleName = separator < 0 ? className : className.substring(separator + 1);
@@ -95,6 +111,13 @@ public final class RegistrySourceGenerator {
             entryPoint(source, orderedEntryPoints.get(index));
         }
         source.append("); }\n")
+                .append("  public java.util.List<dev.harmonia.api.registry.CompiledTemplate> compiledTemplates() { ")
+                .append("return java.util.List.of(");
+        for (int index = 0; index < compiledClasses.size(); index++) {
+            if (index > 0) source.append(',');
+            source.append("new ").append(compiledClasses.get(index)).append("()");
+        }
+        source.append("); }\n")
                 .append("  public java.util.List<String> templateResources() { return java.util.List.of(");
         appendStrings(source, resources.stream().sorted().toList());
         source.append("); }\n")
@@ -131,6 +154,8 @@ public final class RegistrySourceGenerator {
                 .append("  public dev.harmonia.api.access.StaticTypeRegistry staticTypes() { return REGISTRY.staticTypes(); }\n")
                 .append("  public java.util.List<dev.harmonia.api.registry.TemplateEntryPointContract> templateEntryPoints() { ")
                 .append("return REGISTRY.templateEntryPoints(); }\n")
+                .append("  public java.util.List<dev.harmonia.api.registry.CompiledTemplate> compiledTemplates() { ")
+                .append("return REGISTRY.compiledTemplates(); }\n")
                 .append("  public java.util.List<String> templateResources() { return REGISTRY.templateResources(); }\n")
                 .append("}\n");
         return source.toString();

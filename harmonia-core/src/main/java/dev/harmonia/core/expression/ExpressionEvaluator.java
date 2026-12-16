@@ -24,6 +24,108 @@ public final class ExpressionEvaluator {
     private final ModelAccessorRegistry accessors;
     private final ConcurrentMap<Class<?>, Optional<ModelAccessor>> accessorCache = new ConcurrentHashMap<>();
     private final ConcurrentMap<Class<?>, Map<String, Integer>> propertyCache = new ConcurrentHashMap<>();
+    private final ClassValue<TypeReader> readers = new ClassValue<>() {
+        @Override
+        protected TypeReader computeValue(Class<?> type) {
+            Optional<ModelAccessor> found = accessor(type);
+            if (found.isEmpty()) {
+                return new TypeReader(null, Map.of());
+            }
+            Map<String, Integer> properties = new HashMap<>();
+            for (AccessMember member : found.get().members()) {
+                if (member.kind() == AccessMember.Kind.PROPERTY) {
+                    properties.put(member.name(), member.id());
+                }
+            }
+            return new TypeReader(found.get(), Map.copyOf(properties));
+        }
+    };
+
+    private record TypeReader(ModelAccessor accessor, Map<String, Integer> properties) {
+    }
+
+    /** Marker returned by the fast-path reads where the interpreter would yield an unresolved value. */
+    public static final Object UNRESOLVED_VALUE = UNRESOLVED;
+
+    /** Inline cache for one property read site of a generated renderer. */
+    public static final class PropertySite {
+        private final String name;
+        private volatile Entry entry;
+
+        public PropertySite(String name) {
+            this.name = Objects.requireNonNull(name, "name");
+        }
+
+        private record Entry(ExpressionEvaluator owner, Class<?> type, ModelAccessor accessor, int id) {
+        }
+    }
+
+    /**
+     * Reads a property like the interpreter does, but caches the accessor of the last target class at
+     * {@code site}. Returns {@link #UNRESOLVED_VALUE} for a missing value or an unresolved input.
+     */
+    public Object readProperty(PropertySite site, Object target) {
+        if (target == null || target == UNRESOLVED) return UNRESOLVED;
+        PropertySite.Entry cached = site.entry;
+        if (cached != null && cached.type == target.getClass() && cached.owner == this) {
+            AccessResult result = cached.accessor.read(target, cached.id);
+            return result.status() == AccessResult.Status.UNRESOLVED ? UNRESOLVED : result.value();
+        }
+        if (target instanceof Map<?, ?> || target instanceof RenderFrame.IterationState
+                || (target instanceof CharSequence && site.name.equals("length"))) {
+            return readSpecial(target, site.name);
+        }
+        TypeReader reader = readers.get(target.getClass());
+        Integer id = reader.accessor == null ? null : reader.properties.get(site.name);
+        if (id == null) return UNRESOLVED;
+        site.entry = new PropertySite.Entry(this, target.getClass(), reader.accessor, id);
+        AccessResult result = reader.accessor.read(target, id);
+        return result.status() == AccessResult.Status.UNRESOLVED ? UNRESOLVED : result.value();
+    }
+
+    private static Object readSpecial(Object target, String name) {
+        if (target instanceof Map<?, ?> map) {
+            return map.containsKey(name) ? map.get(name) : UNRESOLVED;
+        }
+        if (target instanceof RenderFrame.IterationState iteration) {
+            return switch (name) {
+                case "index" -> iteration.index();
+                case "count" -> iteration.count();
+                case "first" -> iteration.first();
+                case "last" -> iteration.last();
+                case "odd" -> iteration.odd();
+                case "even" -> iteration.even();
+                default -> UNRESOLVED;
+            };
+        }
+        return ((CharSequence) target).length();
+    }
+
+    public static Object add(Object left, Object right) {
+        return left instanceof Number && right instanceof Number
+                ? number(left).add(number(right))
+                : string(left) + string(right);
+    }
+
+    public static Object negate(Object value) {
+        return number(value).negate();
+    }
+
+    public static boolean lessThan(Object left, Object right) {
+        return compare(left, right) < 0;
+    }
+
+    public static boolean lessOrEqual(Object left, Object right) {
+        return compare(left, right) <= 0;
+    }
+
+    public static boolean greaterThan(Object left, Object right) {
+        return compare(left, right) > 0;
+    }
+
+    public static boolean greaterOrEqual(Object left, Object right) {
+        return compare(left, right) >= 0;
+    }
     private final ThreadLocal<UnresolvedState> unresolvedState =
             ThreadLocal.withInitial(UnresolvedState::new);
 
@@ -205,22 +307,11 @@ public final class ExpressionEvaluator {
             };
         }
         if (name.equals("length") && target instanceof CharSequence sequence) return sequence.length();
-        Optional<ModelAccessor> accessor = accessor(target);
-        if (accessor.isEmpty()) return unresolved(state, source);
-        Map<String, Integer> properties = propertyCache.get(target.getClass());
-        if (properties == null) {
-            Map<String, Integer> loadedProperties = new HashMap<>();
-            for (AccessMember member : accessor.get().members()) {
-                if (member.kind() == AccessMember.Kind.PROPERTY) {
-                    loadedProperties.put(member.name(), member.id());
-                }
-            }
-            Map<String, Integer> loaded = Map.copyOf(loadedProperties);
-            Map<String, Integer> previous = propertyCache.putIfAbsent(target.getClass(), loaded);
-            properties = previous == null ? loaded : previous;
-        }
+        TypeReader reader = readers.get(target.getClass());
+        if (reader.accessor == null) return unresolved(state, source);
+        Map<String, Integer> properties = reader.properties;
         Integer memberId = properties.get(name);
-        return memberId == null ? unresolved(state, source) : raw(accessor.get().read(target, memberId), source, state);
+        return memberId == null ? unresolved(state, source) : raw(reader.accessor.read(target, memberId), source, state);
     }
 
     private Object indexRaw(Object target, Object index, Expression source, UnresolvedState state) {
@@ -392,7 +483,10 @@ public final class ExpressionEvaluator {
 
     private Optional<ModelAccessor> accessor(Object target) {
         if (target == null) return Optional.empty();
-        Class<?> modelType = target.getClass();
+        return accessor(target.getClass());
+    }
+
+    private Optional<ModelAccessor> accessor(Class<?> modelType) {
         Optional<ModelAccessor> cached = accessorCache.get(modelType);
         if (cached != null) return cached;
         Optional<ModelAccessor> discovered = accessors.find(modelType);

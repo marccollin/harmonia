@@ -30,6 +30,15 @@ public final class RenderProgramExecutor {
     private final Interpolator interpolator;
     private final StartTagWriter tags;
     private volatile ComponentRenderer componentRenderer;
+    private volatile Map<RenderProgram, BoundProgram> compiled = Map.of();
+
+    private record BoundProgram(CompiledProgram program, CompiledRuntime runtime) {
+    }
+
+    private record BoundFragment(CompiledProgram program, CompiledRuntime runtime, int index, int length) {
+    }
+
+    private volatile Map<RenderInstruction, BoundFragment> fragments = Map.of();
 
     public RenderProgramExecutor(ExpressionEvaluator evaluator) {
         this(evaluator, new ExpressionParser());
@@ -54,6 +63,34 @@ public final class RenderProgramExecutor {
         resolver.publish(preparation.prepare(programs));
     }
 
+    /**
+     * Routes programs to their generated renderer. A renderer is used only when it was generated from
+     * the exact source and instruction layout of the program; any other program stays interpreted.
+     */
+    public int bind(Map<String, RenderProgram> programs, Iterable<? extends dev.harmonia.api.registry.CompiledTemplate> templates) {
+        Map<RenderProgram, BoundProgram> bound = new java.util.IdentityHashMap<>();
+        Map<RenderInstruction, BoundFragment> boundFragments = new java.util.IdentityHashMap<>();
+        for (dev.harmonia.api.registry.CompiledTemplate template : templates) {
+            RenderProgram program = programs.get(template.templatePath());
+            if (program == null || !(template instanceof CompiledProgram generated)
+                    || !template.sourceDigest().equals(program.template().resource().sha256())) {
+                continue;
+            }
+            CompiledRuntime runtime = new CompiledRuntime(
+                    this, resolver, preparation, interpolator, tags, program.instructions());
+            if (runtime.siteCount() == generated.siteCount()) {
+                bound.put(program, new BoundProgram(generated, runtime));
+                for (int index = 0; index < generated.fragmentCount(); index++) {
+                    boundFragments.put(runtime.site(generated.fragmentSite(index)),
+                            new BoundFragment(generated, runtime, index, generated.fragmentLength(index)));
+                }
+            }
+        }
+        fragments = boundFragments;
+        compiled = bound;
+        return bound.size();
+    }
+
     Object value(AttributeNode attribute, RenderFrame frame, RenderContext context) {
         return resolver.value(attribute, frame, context);
     }
@@ -66,8 +103,36 @@ public final class RenderProgramExecutor {
             RenderProgram program, RenderContext context, Appendable output, Map<String, Object> variables,
             Map<String, SlotContent> slots)
             throws IOException {
-        renderInstructions(
-                program.instructions(), RenderFrame.layered(context.variables(), variables), context, output, slots);
+        RenderFrame frame = RenderFrame.layered(context.variables(), variables);
+        BoundProgram bound = compiled.get(program);
+        if (bound != null) {
+            bound.program().run(bound.runtime(), frame, context, output, slots);
+            return;
+        }
+        renderInstructions(program.instructions(), frame, context, output, slots);
+    }
+
+    /** Renders the content of a slot, using its generated fragment when the list is one the generator knew. */
+    void renderSlotContent(
+            List<RenderInstruction> instructions, RenderFrame frame, RenderContext context, Appendable output,
+            Map<String, SlotContent> slots)
+            throws IOException {
+        if (!instructions.isEmpty()) {
+            BoundFragment fragment = fragments.get(instructions.get(0));
+            if (fragment != null && fragment.length() == instructions.size()) {
+                fragment.program().runFragment(fragment.index(), fragment.runtime(), frame, context, output, slots);
+                return;
+            }
+        }
+        renderInstructions(instructions, frame, context, output, slots);
+    }
+
+    void renderCall(
+            RenderInstruction.Element call, PreparedElement meta, RenderFrame frame, RenderContext context,
+            Appendable output, Map<String, SlotContent> slots, Object[] parameters)
+            throws IOException {
+        if (componentRenderer == null) throw new RenderingException("Component rendering is unavailable");
+        componentRenderer.renderCall(call, meta, frame, context, output, slots, parameters);
     }
 
     void renderInstructions(
