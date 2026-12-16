@@ -188,6 +188,20 @@ public final class CompiledRuntime {
         return IterationSupport.iterable(source);
     }
 
+    /** Evaluates the {@code comp:switch} selector of {@code site}. */
+    public Object selector(int site, RenderFrame frame, RenderContext context) {
+        return value(metas[site].switchOn(), frame, context);
+    }
+
+    /** Evaluates the {@code comp:case} value of {@code site}. */
+    public Object branch(int site, RenderFrame frame, RenderContext context) {
+        return value(metas[site].branch(), frame, context);
+    }
+
+    public static boolean sameValue(Object selected, Object candidate) {
+        return ExpressionEvaluator.equalValues(selected, candidate);
+    }
+
     /** Evaluates the {@code comp:if} (0) or {@code comp:unless} (1) directive of {@code site}. */
     public boolean test(int site, int directive, RenderFrame frame, RenderContext context) {
         PreparedElement meta = metas[site];

@@ -17,7 +17,8 @@ templates or in the application.
 
 ## What stays interpreted
 
-Method calls, indexes, `@{...}` URLs, `#{...}` messages, `comp:with`, `comp:raw` and `comp:switch` are
+Method calls, indexes, `@{...}` URLs, `#{...}` messages, `comp:with`, `comp:raw` and a `comp:switch` with more than about 150 child
+instructions are
 handed back to the interpreter one element or expression at a time. A compiled expression that meets a
 missing or unresolved value also falls back to the interpreter for that expression, so the unresolved-value
 policies (`THROW`, `EMPTY`, `LOG`, `ORIGINAL`) and error messages are unchanged.

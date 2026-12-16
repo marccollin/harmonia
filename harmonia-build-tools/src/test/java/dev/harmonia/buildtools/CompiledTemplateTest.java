@@ -56,6 +56,8 @@ class CompiledTemplateTest {
             <comp:block comp:each="item, st : ${items}"><comp:block comp:if="${st.first}">[first]</comp:block><comp:block comp:unless="${st.first}"><i>${item.name}</i></comp:block>;</comp:block>
             <comp:block comp:with="y=${title}">(${y})</comp:block>
             <comp:block comp:switch="${true}"><u comp:case="${missing}">no</u><u comp:case="*">default</u></comp:block>
+            <section comp:each="item, st : ${items}" comp:switch="${item.size}">text<p comp:case="*">other ${st.count}</p><p comp:case="${2}">two</p><p comp:case="${4}" comp:if="${st.last}">four</p><p comp:case="${5}" comp:each="n : ${items}">five ${n.name}</p>tail</section>
+            <comp:block comp:each="item : ${items}"><comp:block comp:switch="${item.name}"><b comp:case="${'ab'}">ab!</b><comp:block comp:case="${'<xyz>'}"><i>${item.size}</i></comp:block></comp:block>.</comp:block>
             <p comp:class-a="${true}" comp:class-b="${false}">tail</p>
             </body></html>
             """;
@@ -79,6 +81,7 @@ class CompiledTemplateTest {
 
         String expected = interpreted.renderTemplate("page.html", RenderContext.strict(variables));
         assertTrue(expected.contains("class=\"row odd big\"") || expected.contains("class=\"row big\""), expected);
+        assertTrue(expected.contains("<p>two</p>") && expected.contains("<p>four</p>") && expected.contains("<b>ab!</b>"), expected);
         assertTrue(expected.contains("[first];<i>&lt;xyz&gt;</i>;") && !expected.contains("comp:block"), expected);
         assertEquals(expected, generated.renderTemplate("page.html", RenderContext.strict(variables)));
     }

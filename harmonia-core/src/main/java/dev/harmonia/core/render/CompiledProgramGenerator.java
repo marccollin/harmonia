@@ -505,7 +505,7 @@ public final class CompiledProgramGenerator {
                 } else if (meta != null && meta.kind() == PreparedPrograms.ElementKind.SLOT
                         && slotName(element) != null) {
                     slot(element, current, level);
-                } else if (!inlinable(meta)) {
+                } else if (!inlinable(meta, element)) {
                     statement(level, "rt.interpret(" + current + ", frame, ctx, out, slots);");
                     site += descendants(element);
                 } else if (meta.eachDirective() != null) {
@@ -747,7 +747,7 @@ public final class CompiledProgramGenerator {
                 inner = level + 1;
             }
             if (meta.kind() == PreparedPrograms.ElementKind.BLOCK) {
-                children(element.children(), inner);
+                content(element, meta, current, inner);
             } else {
                 tagged(element, meta, current, inner);
             }
@@ -755,6 +755,72 @@ public final class CompiledProgramGenerator {
                 flush(inner);
                 statement(level, "}");
             }
+        }
+
+        private void content(RenderInstruction.Element element, PreparedElement meta, int current, int level) {
+            if (meta.switchOn() == null) {
+                children(element.children(), level);
+                return;
+            }
+            int id = ids++;
+            List<RenderInstruction> list = element.children();
+            int[] sites = new int[list.size()];
+            int position = site;
+            for (int index = 0; index < sites.length; index++) {
+                sites[index] = position;
+                position += 1 + count(list.get(index));
+            }
+            statement(level, "Object selected" + id + " = " + valueOrSlow(
+                    meta.switchOn(), "rt.selector(" + current + ", frame, ctx)", level) + ";");
+            statement(level, "int chosen" + id + " = -1;");
+            int fallback = -1;
+            for (int index = 0; index < sites.length; index++) {
+                if (!(list.get(index) instanceof RenderInstruction.Element child)) continue;
+                PreparedElement branch = prepared.elements().get(child.target());
+                if (branch == null || branch.branch() == null) continue;
+                if (branch.branch().attribute().value().trim().equals("*")) {
+                    fallback = sites[index];
+                    continue;
+                }
+                statement(level, "if (chosen" + id + " < 0) {");
+                String candidate = valueOrSlow(
+                        branch.branch(), "rt.branch(" + sites[index] + ", frame, ctx)", level + 1);
+                statement(level + 1, "if (CompiledRuntime.sameValue(selected" + id + ", " + candidate + ")) {");
+                statement(level + 2, "chosen" + id + " = " + sites[index] + ";");
+                statement(level + 1, "}");
+                statement(level, "}");
+            }
+            if (fallback >= 0) {
+                statement(level, "if (chosen" + id + " < 0) chosen" + id + " = " + fallback + ";");
+            }
+            for (int index = 0; index < sites.length; index++) {
+                RenderInstruction child = list.get(index);
+                PreparedElement branch = child instanceof RenderInstruction.Element candidate
+                        ? prepared.elements().get(candidate.target())
+                        : null;
+                if (branch != null && branch.branch() != null) {
+                    statement(level, "if (chosen" + id + " == " + sites[index] + ") {");
+                    emit(child, level + 1);
+                    flush(level + 1);
+                    statement(level, "}");
+                } else {
+                    emit(child, level);
+                }
+            }
+        }
+
+        /** Emits the statements computing a directive value, using generated code when it is available. */
+        private String valueOrSlow(PreparedDirective directive, String slow, int level) {
+            String fast = directive.value() != null && directive.value().message() == null
+                    ? expression(directive.value().expression())
+                    : null;
+            if (fast == null) {
+                return slow;
+            }
+            String name = "v" + ids++;
+            statement(level, "Object " + name + " = " + fast + ";");
+            statement(level, "if (" + name + " == F) " + name + " = " + slow + ";");
+            return name;
         }
 
         private void tagged(RenderInstruction.Element element, PreparedElement meta, int current, int inner) {
@@ -775,7 +841,7 @@ public final class CompiledProgramGenerator {
                     textDirective(meta.utext(), "utext", null, current, inner);
                     site += descendants(element);
                 } else {
-                    children(element.children(), inner);
+                    content(element, meta, current, inner);
                 }
                 constant("</" + target.name() + ">");
             } else {
@@ -974,13 +1040,22 @@ public final class CompiledProgramGenerator {
             statement(level, "String " + local + " = \"\" + " + concatenation + ";");
         }
 
-        private static boolean inlinable(PreparedElement meta) {
+        private static boolean inlinable(PreparedElement meta, RenderInstruction.Element element) {
             return meta != null
+                    && (meta.switchOn() == null || switchable(element))
                     && (meta.kind() == PreparedPrograms.ElementKind.PLAIN
                             || meta.kind() == PreparedPrograms.ElementKind.BLOCK)
                     && meta.with() == null
-                    && meta.raw() == null
-                    && meta.switchOn() == null;
+                    && meta.raw() == null;
+        }
+
+        /** A switch is compiled when its children stay in one method, so the chosen case is a plain local. */
+        private static boolean switchable(RenderInstruction.Element element) {
+            int total = 0;
+            for (RenderInstruction child : element.children()) {
+                total += 1 + count(child);
+            }
+            return total <= CHUNK;
         }
 
         private static boolean isStatic(ElementNode element) {
