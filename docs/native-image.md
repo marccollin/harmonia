@@ -4,6 +4,9 @@ Harmonia's native path is closed-world by design. The generated application regi
 references every module registry and accessor; adapters register exact template resources. Runtime
 does not scan, parse registry metadata, use `ServiceLoader`, or reflectively access domain data.
 
+[Compiled templates](compiled-templates.md) follow the same rule: each generated renderer is instantiated
+directly by the module registry and uses no reflection, so no extra native-image metadata is needed.
+
 Annotate an otherwise unreachable application model with `@HarmoniaNativeAccess`. The processor
 generates the same direct accessor used for a component parameter type:
 
