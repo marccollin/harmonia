@@ -163,14 +163,24 @@ public final class RenderProgramExecutor {
                     SlotContent supplied = slots.get(name);
                     if (supplied == null) renderInstructions(compiledElement.children(), frame, context, output, slots);
                     else supplied.render(output);
-                } else if (meta.kind() == ElementKind.CALL) {
-                    if (componentRenderer == null) throw new RenderingException("Component rendering is unavailable");
-                    componentRenderer.renderCall(compiledElement, meta, frame, context, output, slots);
+                } else if (meta.kind() == ElementKind.CALL && !hasDirectives(meta)) {
+                    renderCall(compiledElement, meta, frame, context, output, slots);
                 } else {
                     renderElement(compiledElement, prepared, meta, frame, context, output, false, slots);
                 }
             }
         }
+    }
+
+    private static boolean hasDirectives(PreparedElement meta) {
+        return meta.eachDirective() != null || meta.with() != null || meta.condition() != null || meta.unless() != null;
+    }
+
+    private void renderCall(
+            RenderInstruction.Element compiledElement, PreparedElement meta, RenderFrame frame, RenderContext context,
+            Appendable output, Map<String, SlotContent> slots) throws IOException {
+        if (componentRenderer == null) throw new RenderingException("Component rendering is unavailable");
+        componentRenderer.renderCall(compiledElement, meta, frame, context, output, slots);
     }
 
     private Object value(PreparedDirective directive, RenderFrame frame, RenderContext context) {
@@ -225,6 +235,10 @@ public final class RenderProgramExecutor {
         }
         PreparedDirective unless = meta.unless();
         if (unless != null && ExpressionEvaluator.truthy(value(unless, frame, context))) {
+            return;
+        }
+        if (meta.kind() == ElementKind.CALL) {
+            renderCall(compiledElement, meta, frame, context, output, slots);
             return;
         }
         PreparedDirective rawDirective = meta.raw();

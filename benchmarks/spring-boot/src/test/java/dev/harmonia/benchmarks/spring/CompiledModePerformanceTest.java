@@ -54,6 +54,15 @@ class CompiledModePerformanceTest {
                 template + " compiled speed-up was only " + speedup + "x (minimum " + MINIMUM_SPEEDUP + "x)");
     }
 
+    @org.junit.jupiter.api.Test
+    void componentCallsHonourTheirOwnDirectives() {
+        RenderContext context = context(3);
+        String html = compiled.renderTemplate("call-directives.html", context);
+        assertEquals(interpreted.renderTemplate("call-directives.html", context), html);
+        assertTrue(html.contains(">Delayed<") && html.contains(">Ready<"), html);
+        assertTrue(html.contains(">with<") && html.contains(">unless<") && !html.contains("hidden"), html);
+    }
+
     private static RenderContext context(int rows) {
         List<BenchmarkPage.Order> orders = new ArrayList<>();
         for (int i = 0; i < rows; i++) {

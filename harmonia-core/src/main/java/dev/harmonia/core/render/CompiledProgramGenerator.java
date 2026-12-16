@@ -498,7 +498,9 @@ public final class CompiledProgramGenerator {
             } else {
                 RenderInstruction.Element element = (RenderInstruction.Element) instruction;
                 PreparedElement meta = prepared.elements().get(element.target());
-                if (meta != null && meta.kind() == PreparedPrograms.ElementKind.CALL) {
+                if (meta != null && meta.kind() == PreparedPrograms.ElementKind.CALL
+                        && meta.eachDirective() == null && meta.with() == null
+                        && meta.condition() == null && meta.unless() == null) {
                     call(element, meta, current, level);
                 } else if (meta != null && meta.kind() == PreparedPrograms.ElementKind.SLOT
                         && slotName(element) != null) {
