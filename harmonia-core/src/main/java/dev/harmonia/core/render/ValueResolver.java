@@ -118,7 +118,7 @@ final class ValueResolver {
         };
     }
 
-    private record WithBindings(String[] names, String[] expressions) {}
+    record WithBindings(String[] names, String[] expressions) {}
 
     private static boolean hasDuplicates(String[] names) {
         for (int index = 1; index < names.length; index++) {
@@ -131,12 +131,12 @@ final class ValueResolver {
 
     private static final Map<String, WithBindings> WITH_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
 
-    private static WithBindings parseBindings(String text) {
-        String[] parts = text.split(",");
-        String[] names = new String[parts.length];
-        String[] expressions = new String[parts.length];
-        for (int index = 0; index < parts.length; index++) {
-            String[] split = parts[index].split("=", 2);
+    static WithBindings parseBindings(String text) {
+        List<int[]> ranges = dev.harmonia.core.parser.WithBindingSplitter.ranges(text);
+        String[] names = new String[ranges.size()];
+        String[] expressions = new String[ranges.size()];
+        for (int index = 0; index < names.length; index++) {
+            String[] split = text.substring(ranges.get(index)[0], ranges.get(index)[1]).split("=", 2);
             if (split.length != 2 || !isIdentifier(split[0].trim())) {
                 throw new RenderingException("Invalid comp:with binding");
             }
@@ -169,13 +169,19 @@ final class ValueResolver {
         for (int index = 0; index < size; index++) {
             values[index] = value(parsed.expressions()[index], attribute.span(), frame, context);
         }
-        if (hasDuplicates(parsed.names())) {
+        return bind(parsed.names(), values);
+    }
+
+    /** Pairs binding names with their values; with a repeated name the last one wins. */
+    static Map<String, Object> bind(String[] names, Object[] values) {
+        int size = names.length;
+        if (hasDuplicates(names)) {
             Map<String, Object> merged = new LinkedHashMap<>();
             for (int index = 0; index < size; index++) {
-                merged.put(parsed.names()[index], values[index]);
+                merged.put(names[index], values[index]);
             }
             return merged;
         }
-        return new PackedMap<>(parsed.names(), values, size);
+        return new PackedMap<>(names, values, size);
     }
 }

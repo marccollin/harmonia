@@ -509,7 +509,7 @@ public final class CompiledProgramGenerator {
                         && slotName(element) != null) {
                     slot(element, current, level);
                 } else if (!inlinable(meta, element)) {
-                    if (meta != null && meta.switchOn() != null && meta.with() == null && meta.raw() == null
+                    if (meta != null && meta.switchOn() != null && meta.raw() == null
                             && !switchable(element)) {
                         LOGGER.log(System.Logger.Level.INFO, path + ":" + element.target().span().startLine()
                                 + ": comp:switch has more than " + CHUNK
@@ -737,6 +737,46 @@ public final class CompiledProgramGenerator {
         }
 
         private void body(RenderInstruction.Element element, PreparedElement meta, int current, int level) {
+            if (meta.with() == null) {
+                guardedBody(element, meta, current, level);
+                return;
+            }
+            // Every binding sees the outer variables; the new ones apply once all are evaluated.
+            int id = ids++;
+            RenderPreparation.WithSpec specification = preparation.with(meta.with().attribute());
+            int count = specification.names().length;
+            String[] locals = new String[count];
+            for (int index = 0; index < count; index++) {
+                locals[index] = "w" + id + "x" + index;
+                String slow = "rt.withValue(" + current + ", " + index + ", frame, ctx)";
+                String fast = specification.expressions()[index] == null
+                        ? null : expression(specification.expressions()[index]);
+                if (fast == null) {
+                    statement(level, "Object " + locals[index] + " = " + slow + ";");
+                } else {
+                    statement(level, "Object " + locals[index] + " = " + fast + ";");
+                    statement(level, "if (" + locals[index] + " == F) {");
+                    statement(level + 1, locals[index] + " = " + slow + ";");
+                    statement(level, "}");
+                }
+            }
+            statement(level, "dev.harmonia.core.render.RenderFrame.Scope with" + id + " = rt.pushWith("
+                    + current + ", new Object[] {" + String.join(", ", locals) + "}, frame);");
+            statement(level, "try {");
+            Map<String, String> saved = new HashMap<>(scope);
+            for (int index = 0; index < count; index++) {
+                scope.put(specification.names()[index], locals[index]);
+            }
+            guardedBody(element, meta, current, level + 1);
+            flush(level + 1);
+            scope.clear();
+            scope.putAll(saved);
+            statement(level, "} finally {");
+            statement(level + 1, "with" + id + ".close();");
+            statement(level, "}");
+        }
+
+        private void guardedBody(RenderInstruction.Element element, PreparedElement meta, int current, int level) {
             boolean guarded = meta.condition() != null || meta.unless() != null;
             int inner = level;
             if (guarded) {
@@ -1054,7 +1094,6 @@ public final class CompiledProgramGenerator {
                     && (meta.switchOn() == null || switchable(element))
                     && (meta.kind() == PreparedPrograms.ElementKind.PLAIN
                             || meta.kind() == PreparedPrograms.ElementKind.BLOCK)
-                    && meta.with() == null
                     && meta.raw() == null;
         }
 

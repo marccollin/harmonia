@@ -55,6 +55,10 @@ class CompiledTemplateTest {
             <pre comp:raw="true"><i>${untouched}</i></pre>
             <comp:block comp:each="item, st : ${items}"><comp:block comp:if="${st.first}">[first]</comp:block><comp:block comp:unless="${st.first}"><i>${item.name}</i></comp:block>;</comp:block>
             <comp:block comp:with="y=${title}">(${y})</comp:block>
+            <p comp:with="title=${title}, t2=${title}, title=${raw}">${title}/${t2}</p>
+            <section comp:each="item : ${items}" comp:with="item=${item.name}, extra=${title}" comp:if="${item}">${item}[${extra}]<comp:block comp:with="item=${title}">${item}</comp:block>${item}</section>
+            <comp:block comp:with="a=${title}"><comp:block comp:with="b=${a}, a=${raw}">${a}${b}</comp:block>${a}</comp:block>
+            <p comp:with="p=${title + ', ' + title}, q=${'a,b'}, r=${title}">${p}|${q}|${r}</p>
             <comp:block comp:switch="${true}"><u comp:case="${missing}">no</u><u comp:case="*">default</u></comp:block>
             <section comp:each="item, st : ${items}" comp:switch="${item.size}">text<p comp:case="*">other ${st.count}</p><p comp:case="${2}">two</p><p comp:case="${4}" comp:if="${st.last}">four</p><p comp:case="${5}" comp:each="n : ${items}">five ${n.name}</p>tail</section>
             <comp:block comp:each="item : ${items}"><comp:block comp:switch="${item.name}"><b comp:case="${'ab'}">ab!</b><comp:block comp:case="${'<xyz>'}"><i>${item.size}</i></comp:block></comp:block>.</comp:block>

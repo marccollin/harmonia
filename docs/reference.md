@@ -74,6 +74,29 @@ Directives use the `comp:` prefix and are written on ordinary HTML elements.
 | `comp:raw` | Preserve the element's subtree without Harmonia processing |
 | `<comp:block>` | Element that renders only its content, with no tag; accepts `each`, `with`, `if`, `unless`, `switch`, `case` |
 
+### Order of directives on one element
+
+When one element carries several directives, they apply in a fixed order, whatever the order of the
+attributes in the HTML:
+
+1. `comp:each`: runs first and defines the loop variables, once per iteration.
+2. `comp:with`: runs for each iteration and can use the loop variables.
+3. `comp:if` / `comp:unless`: run last and can use the loop and `comp:with` variables.
+4. The content: `comp:text`, `comp:utext`, attributes, children, or the switch selection.
+
+So `comp:each` cannot use a variable defined by `comp:with` on the same element. To define a variable
+before a loop, put `comp:with` on a parent element or on a `<comp:block>`:
+
+```html
+<comp:block comp:with="orders=${store.orders}">
+  <li comp:each="o : ${orders}" comp:with="n=${o.number}" comp:if="${n != null}">${n}</li>
+</comp:block>
+```
+
+All the bindings of one `comp:with` are evaluated against the variables defined outside it, so
+`comp:with="a=${x}, b=${a}"` gives `b` the outer `a`. When a name is repeated, the last binding wins.
+The static type checks follow the same order.
+
 Example of local bindings and conditional attributes:
 
 ```html

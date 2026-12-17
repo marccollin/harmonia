@@ -17,7 +17,7 @@ templates or in the application.
 
 ## What stays interpreted
 
-Method calls, indexes, `@{...}` URLs, `#{...}` messages, `comp:with`, `comp:raw` and a `comp:switch` with more than about 150 child
+Method calls, indexes, `@{...}` URLs, `#{...}` messages, `comp:raw` and a `comp:switch` with more than about 150 child
 instructions are
 handed back to the interpreter one element or expression at a time. A `comp:switch` that is too large is reported
 at build time with an INFO message that gives the template and line. A compiled expression that meets a

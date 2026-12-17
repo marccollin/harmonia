@@ -25,6 +25,7 @@ public final class CompiledRuntime {
     private final StartTagWriter tags;
     private final RenderInstruction[] sites;
     private final PreparedElement[] metas;
+    private final Map<Integer, RenderPreparation.WithSpec> withSpecs = new java.util.concurrent.ConcurrentHashMap<>();
 
     CompiledRuntime(
             RenderProgramExecutor executor, ValueResolver resolver, RenderPreparation preparation,
@@ -94,6 +95,22 @@ public final class CompiledRuntime {
         output.append(interpolator.interpolate(
                 literal.text(), literal.span(), frame, context, false, false,
                 resolver.prepared().interpolations().get(literal)));
+    }
+
+    /** Evaluates binding {@code index} of the {@code comp:with} of {@code site} with the interpreter. */
+    public Object withValue(int site, int index, RenderFrame frame, RenderContext context) {
+        AttributeNode attribute = metas[site].with().attribute();
+        RenderPreparation.WithSpec specification = withSpec(site);
+        return resolver.value(specification.sources()[index], attribute.span(), frame, context);
+    }
+
+    /** Makes the evaluated {@code comp:with} bindings of {@code site} visible to interpreted code. */
+    public RenderFrame.Scope pushWith(int site, Object[] values, RenderFrame frame) {
+        return frame.pushOwned(ValueResolver.bind(withSpec(site).names(), values));
+    }
+
+    private RenderPreparation.WithSpec withSpec(int site) {
+        return withSpecs.computeIfAbsent(site, key -> preparation.with(metas[key].with().attribute()));
     }
 
     /** Evaluates the {@code comp:each} source of {@code site}. */

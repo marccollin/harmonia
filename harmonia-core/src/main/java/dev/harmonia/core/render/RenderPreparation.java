@@ -1,6 +1,7 @@
 package dev.harmonia.core.render;
 
 import dev.harmonia.api.render.RenderingException;
+import dev.harmonia.core.ast.expression.Expression;
 import dev.harmonia.core.ast.template.AttributeNode;
 import dev.harmonia.core.ast.template.ElementNode;
 import dev.harmonia.core.parser.expression.ExpressionParser;
@@ -199,6 +200,20 @@ final class RenderPreparation {
             return new PreparedValue(source, span, null, new PreparedMessage(parsed.key(), List.copyOf(arguments)));
         }
         return new PreparedValue(source, span, expressions.parse(source, span), null);
+    }
+
+    /** The bindings of a {@code comp:with}; an expression is null when its source is a message. */
+    WithSpec with(AttributeNode attribute) {
+        ValueResolver.WithBindings parsed = ValueResolver.parseBindings(attribute.value());
+        Expression[] parsedExpressions = new Expression[parsed.names().length];
+        for (int index = 0; index < parsedExpressions.length; index++) {
+            String source = parsed.expressions()[index];
+            parsedExpressions[index] = source.startsWith("#{") ? null : expressions.parse(source, attribute.span());
+        }
+        return new WithSpec(parsed.names(), parsed.expressions(), parsedExpressions);
+    }
+
+    record WithSpec(String[] names, String[] sources, Expression[] expressions) {
     }
 
     EachSpec each(AttributeNode attribute, boolean prepareExpression) {

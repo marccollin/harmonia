@@ -425,32 +425,30 @@ public final class TemplateTypeValidator {
 
     private static List<Binding> bindings(AttributeNode attribute) {
         List<Binding> result = new ArrayList<>();
-        int start = 0;
-        for (int cursor = 0; cursor <= attribute.value().length(); cursor++) {
-            if (cursor == attribute.value().length() || attribute.value().charAt(cursor) == ',') {
-                String binding = attribute.value().substring(start, cursor);
-                int equals = binding.indexOf('=');
-                if (equals < 0) {
-                    throw new IllegalArgumentException("comp:with bindings require name=expression");
-                }
-                String name = binding.substring(0, equals).trim();
-                int expressionStart = start + equals + 1;
-                while (expressionStart < cursor
-                        && Character.isWhitespace(attribute.value().charAt(expressionStart))) {
-                    expressionStart++;
-                }
-                int expressionEnd = cursor;
-                while (expressionEnd > expressionStart
-                        && Character.isWhitespace(attribute.value().charAt(expressionEnd - 1))) {
-                    expressionEnd--;
-                }
-                result.add(new Binding(
-                        name,
-                        attribute.value().substring(expressionStart, expressionEnd),
-                        expressionStart,
-                        expressionEnd));
-                start = cursor + 1;
+        for (int[] range : dev.harmonia.core.parser.WithBindingSplitter.ranges(attribute.value())) {
+            int start = range[0];
+            int cursor = range[1];
+            String binding = attribute.value().substring(start, cursor);
+            int equals = binding.indexOf('=');
+            if (equals < 0) {
+                throw new IllegalArgumentException("comp:with bindings require name=expression");
             }
+            String name = binding.substring(0, equals).trim();
+            int expressionStart = start + equals + 1;
+            while (expressionStart < cursor
+                    && Character.isWhitespace(attribute.value().charAt(expressionStart))) {
+                expressionStart++;
+            }
+            int expressionEnd = cursor;
+            while (expressionEnd > expressionStart
+                    && Character.isWhitespace(attribute.value().charAt(expressionEnd - 1))) {
+                expressionEnd--;
+            }
+            result.add(new Binding(
+                    name,
+                    attribute.value().substring(expressionStart, expressionEnd),
+                    expressionStart,
+                    expressionEnd));
         }
         return List.copyOf(result);
     }
