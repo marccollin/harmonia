@@ -25,7 +25,7 @@ public final class CompiledRuntime {
     private final StartTagWriter tags;
     private final RenderInstruction[] sites;
     private final PreparedElement[] metas;
-    private final Map<Integer, RenderPreparation.WithSpec> withSpecs = new java.util.concurrent.ConcurrentHashMap<>();
+    private final RenderPreparation.WithSpec[] withSpecs;
 
     CompiledRuntime(
             RenderProgramExecutor executor, ValueResolver resolver, RenderPreparation preparation,
@@ -39,6 +39,7 @@ public final class CompiledRuntime {
         sites(program, flattened);
         this.sites = flattened.toArray(RenderInstruction[]::new);
         this.metas = new PreparedElement[sites.length];
+        this.withSpecs = new RenderPreparation.WithSpec[sites.length];
         for (int index = 0; index < sites.length; index++) {
             if (sites[index] instanceof RenderInstruction.Element element) {
                 metas[index] = resolver.prepared().elements().get(element.target());
@@ -104,22 +105,18 @@ public final class CompiledRuntime {
         return resolver.value(specification.sources()[index], attribute.span(), frame, context);
     }
 
-    /** Marks the frame before the bindings of a {@code comp:with} are pushed. */
-    public int withMark(RenderFrame frame) {
-        return frame.mark();
-    }
-
-    /** Makes one evaluated {@code comp:with} binding visible to the next ones and to interpreted code. */
-    public void pushWith(int site, int index, Object value, RenderFrame frame) {
-        frame.pushOwned(java.util.Collections.singletonMap(withSpec(site).names()[index], value));
-    }
-
-    public void withRelease(RenderFrame frame, int mark) {
-        frame.release(mark);
+    /** Opens the layer holding the {@code comp:with} bindings of {@code site}; close it when the element is done. */
+    public RenderFrame.WithScope openWith(int site, RenderFrame frame) {
+        return frame.pushWith(withSpec(site).names());
     }
 
     private RenderPreparation.WithSpec withSpec(int site) {
-        return withSpecs.computeIfAbsent(site, key -> preparation.with(metas[key].with().attribute()));
+        RenderPreparation.WithSpec specification = withSpecs[site];
+        if (specification == null) {
+            specification = preparation.with(metas[site].with().attribute());
+            withSpecs[site] = specification;
+        }
+        return specification;
     }
 
     /** Evaluates the {@code comp:each} source of {@code site}. */

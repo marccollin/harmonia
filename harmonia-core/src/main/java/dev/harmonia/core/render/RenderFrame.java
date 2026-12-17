@@ -88,6 +88,13 @@ public final class RenderFrame {
         return this::pop;
     }
 
+    /** Pushes one layer for the bindings of a {@code comp:with}; each becomes visible once {@code set}. */
+    WithScope pushWith(String[] names) {
+        WithLayer layer = new WithLayer(names);
+        pushLayer(layer);
+        return new WithScope(layer);
+    }
+
     public IterationScope pushIteration(String itemName, String stateName) {
         IterationLayer layer = new IterationLayer(
                 Objects.requireNonNull(itemName, "itemName"), Objects.requireNonNull(stateName, "stateName"));
@@ -140,6 +147,56 @@ public final class RenderFrame {
                 return true;
             }
             return false;
+        }
+    }
+
+    private static final class WithLayer implements Layer {
+        private final String[] names;
+        private final Object[] values;
+        private int count;
+
+        WithLayer(String[] names) {
+            this.names = names;
+            this.values = new Object[names.length];
+        }
+
+        @Override
+        public Object get(String name, Object absent) {
+            for (int index = count - 1; index >= 0; index--) {
+                if (names[index].equals(name)) return values[index];
+            }
+            return absent;
+        }
+
+        @Override
+        public boolean lookup(String name, LookupState result) {
+            for (int index = count - 1; index >= 0; index--) {
+                if (names[index].equals(name)) {
+                    result.found = true;
+                    result.value = values[index];
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    public final class WithScope implements Scope {
+        private final WithLayer layer;
+
+        private WithScope(WithLayer layer) {
+            this.layer = layer;
+        }
+
+        /** Binds the {@code index}-th name; the bindings before it are already visible. */
+        public void set(int index, Object value) {
+            layer.values[index] = value;
+            layer.count = index + 1;
+        }
+
+        @Override
+        public void close() {
+            pop();
         }
     }
 

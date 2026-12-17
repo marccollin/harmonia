@@ -746,7 +746,8 @@ public final class CompiledProgramGenerator {
             RenderPreparation.WithSpec specification = preparation.with(meta.with().attribute());
             int count = specification.names().length;
             Map<String, String> saved = new HashMap<>(scope);
-            statement(level, "int with" + id + " = rt.withMark(frame);");
+            statement(level, "dev.harmonia.core.render.RenderFrame.WithScope with" + id + " = rt.openWith("
+                    + current + ", frame);");
             statement(level, "try {");
             for (int index = 0; index < count; index++) {
                 String local = "w" + id + "x" + index;
@@ -761,7 +762,7 @@ public final class CompiledProgramGenerator {
                     statement(level + 2, local + " = " + slow + ";");
                     statement(level + 1, "}");
                 }
-                statement(level + 1, "rt.pushWith(" + current + ", " + index + ", " + local + ", frame);");
+                statement(level + 1, "with" + id + ".set(" + index + ", " + local + ");");
                 scope.put(specification.names()[index], local);
             }
             guardedBody(element, meta, current, level + 1);
@@ -769,7 +770,7 @@ public final class CompiledProgramGenerator {
             scope.clear();
             scope.putAll(saved);
             statement(level, "} finally {");
-            statement(level + 1, "rt.withRelease(frame, with" + id + ");");
+            statement(level + 1, "with" + id + ".close();");
             statement(level, "}");
         }
 

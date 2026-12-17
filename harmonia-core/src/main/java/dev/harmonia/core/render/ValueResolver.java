@@ -159,10 +159,10 @@ final class ValueResolver {
             WITH_CACHE.put(text, parsed);
         }
         int mark = frame.mark();
+        RenderFrame.WithScope scope = frame.pushWith(parsed.names());
         try {
             for (int index = 0; index < parsed.names().length; index++) {
-                Object value = value(parsed.expressions()[index], attribute.span(), frame, context);
-                frame.pushOwned(java.util.Collections.singletonMap(parsed.names()[index], value));
+                scope.set(index, value(parsed.expressions()[index], attribute.span(), frame, context));
             }
         } catch (RuntimeException failure) {
             frame.release(mark);
