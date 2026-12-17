@@ -102,6 +102,17 @@ public final class RenderFrame {
         layers[size++] = layer;
     }
 
+    int mark() {
+        return size;
+    }
+
+    /** Drops every layer pushed since {@code mark}. */
+    void release(int mark) {
+        while (size > mark) {
+            layers[--size] = null;
+        }
+    }
+
     private void pop() {
         layers[--size] = null;
     }

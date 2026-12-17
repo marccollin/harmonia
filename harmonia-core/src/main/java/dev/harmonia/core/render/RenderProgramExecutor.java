@@ -217,12 +217,11 @@ public final class RenderProgramExecutor {
         }
         PreparedDirective with = meta.with();
         if (with != null) {
-            Map<String, Object> locals = resolver.bindings(with.attribute(), frame, context);
-            RenderFrame.Scope scope = frame.pushOwned(locals);
+            int mark = resolver.pushBindings(with.attribute(), frame, context);
             try {
                 renderElementWithoutWith(compiledElement, prepared, meta, frame, context, output, slots);
             } finally {
-                scope.close();
+                frame.release(mark);
             }
             return;
         }

@@ -14,7 +14,6 @@ import dev.harmonia.core.render.PreparedPrograms.PreparedMessageArgument;
 import dev.harmonia.core.render.PreparedPrograms.PreparedValue;
 import dev.harmonia.core.source.SourceSpan;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -120,15 +119,6 @@ final class ValueResolver {
 
     record WithBindings(String[] names, String[] expressions) {}
 
-    private static boolean hasDuplicates(String[] names) {
-        for (int index = 1; index < names.length; index++) {
-            for (int other = 0; other < index; other++) {
-                if (names[index].equals(names[other])) return true;
-            }
-        }
-        return false;
-    }
-
     private static final Map<String, WithBindings> WITH_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
 
     static WithBindings parseBindings(String text) {
@@ -157,31 +147,27 @@ final class ValueResolver {
         return true;
     }
 
-    Map<String, Object> bindings(AttributeNode attribute, RenderFrame frame, RenderContext context) {
+    /**
+     * Evaluates the bindings of a {@code comp:with} from left to right, each one visible to the next, and returns
+     * the frame mark to {@link RenderFrame#release release} once the element is done.
+     */
+    int pushBindings(AttributeNode attribute, RenderFrame frame, RenderContext context) {
         String text = attribute.value();
         WithBindings parsed = WITH_CACHE.get(text);
         if (parsed == null) {
             parsed = parseBindings(text);
             WITH_CACHE.put(text, parsed);
         }
-        int size = parsed.names().length;
-        Object[] values = new Object[size];
-        for (int index = 0; index < size; index++) {
-            values[index] = value(parsed.expressions()[index], attribute.span(), frame, context);
-        }
-        return bind(parsed.names(), values);
-    }
-
-    /** Pairs binding names with their values; with a repeated name the last one wins. */
-    static Map<String, Object> bind(String[] names, Object[] values) {
-        int size = names.length;
-        if (hasDuplicates(names)) {
-            Map<String, Object> merged = new LinkedHashMap<>();
-            for (int index = 0; index < size; index++) {
-                merged.put(names[index], values[index]);
+        int mark = frame.mark();
+        try {
+            for (int index = 0; index < parsed.names().length; index++) {
+                Object value = value(parsed.expressions()[index], attribute.span(), frame, context);
+                frame.pushOwned(java.util.Collections.singletonMap(parsed.names()[index], value));
             }
-            return merged;
+        } catch (RuntimeException failure) {
+            frame.release(mark);
+            throw failure;
         }
-        return new PackedMap<>(names, values, size);
+        return mark;
     }
 }

@@ -741,38 +741,35 @@ public final class CompiledProgramGenerator {
                 guardedBody(element, meta, current, level);
                 return;
             }
-            // Every binding sees the outer variables; the new ones apply once all are evaluated.
+            // Bindings are evaluated from left to right; each one is visible to the next.
             int id = ids++;
             RenderPreparation.WithSpec specification = preparation.with(meta.with().attribute());
             int count = specification.names().length;
-            String[] locals = new String[count];
+            Map<String, String> saved = new HashMap<>(scope);
+            statement(level, "int with" + id + " = rt.withMark(frame);");
+            statement(level, "try {");
             for (int index = 0; index < count; index++) {
-                locals[index] = "w" + id + "x" + index;
+                String local = "w" + id + "x" + index;
                 String slow = "rt.withValue(" + current + ", " + index + ", frame, ctx)";
                 String fast = specification.expressions()[index] == null
                         ? null : expression(specification.expressions()[index]);
                 if (fast == null) {
-                    statement(level, "Object " + locals[index] + " = " + slow + ";");
+                    statement(level + 1, "Object " + local + " = " + slow + ";");
                 } else {
-                    statement(level, "Object " + locals[index] + " = " + fast + ";");
-                    statement(level, "if (" + locals[index] + " == F) {");
-                    statement(level + 1, locals[index] + " = " + slow + ";");
-                    statement(level, "}");
+                    statement(level + 1, "Object " + local + " = " + fast + ";");
+                    statement(level + 1, "if (" + local + " == F) {");
+                    statement(level + 2, local + " = " + slow + ";");
+                    statement(level + 1, "}");
                 }
-            }
-            statement(level, "dev.harmonia.core.render.RenderFrame.Scope with" + id + " = rt.pushWith("
-                    + current + ", new Object[] {" + String.join(", ", locals) + "}, frame);");
-            statement(level, "try {");
-            Map<String, String> saved = new HashMap<>(scope);
-            for (int index = 0; index < count; index++) {
-                scope.put(specification.names()[index], locals[index]);
+                statement(level + 1, "rt.pushWith(" + current + ", " + index + ", " + local + ", frame);");
+                scope.put(specification.names()[index], local);
             }
             guardedBody(element, meta, current, level + 1);
             flush(level + 1);
             scope.clear();
             scope.putAll(saved);
             statement(level, "} finally {");
-            statement(level + 1, "with" + id + ".close();");
+            statement(level + 1, "rt.withRelease(frame, with" + id + ");");
             statement(level, "}");
         }
 

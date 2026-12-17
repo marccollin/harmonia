@@ -58,6 +58,7 @@ class CompiledTemplateTest {
             <p comp:with="title=${title}, t2=${title}, title=${raw}">${title}/${t2}</p>
             <section comp:each="item : ${items}" comp:with="item=${item.name}, extra=${title}" comp:if="${item}">${item}[${extra}]<comp:block comp:with="item=${title}">${item}</comp:block>${item}</section>
             <comp:block comp:with="a=${title}"><comp:block comp:with="b=${a}, a=${raw}">${a}${b}</comp:block>${a}</comp:block>
+            <comp:block comp:with="a=${title}"><p comp:with="a=${raw}, b=${a}, c=${a + b}, a=${b}">${a}|${b}|${c}</p></comp:block>
             <p comp:with="p=${title + ', ' + title}, q=${'a,b'}, r=${title}">${p}|${q}|${r}</p>
             <comp:block comp:switch="${true}"><u comp:case="${missing}">no</u><u comp:case="*">default</u></comp:block>
             <section comp:each="item, st : ${items}" comp:switch="${item.size}">text<p comp:case="*">other ${st.count}</p><p comp:case="${2}">two</p><p comp:case="${4}" comp:if="${st.last}">four</p><p comp:case="${5}" comp:each="n : ${items}">five ${n.name}</p>tail</section>

@@ -93,9 +93,9 @@ before a loop, put `comp:with` on a parent element or on a `<comp:block>`:
 </comp:block>
 ```
 
-All the bindings of one `comp:with` are evaluated against the variables defined outside it, so
-`comp:with="a=${x}, b=${a}"` gives `b` the outer `a`. When a name is repeated, the last binding wins.
-The static type checks follow the same order.
+The bindings of one `comp:with` are evaluated from left to right, and each one sees the ones before it, so
+`comp:with="a=${x}, b=${a}"` gives `b` the value of `x`, not the outer `a`. When a name is repeated, the
+last binding wins. The static type checks follow the same order.
 
 Example of local bindings and conditional attributes:
 

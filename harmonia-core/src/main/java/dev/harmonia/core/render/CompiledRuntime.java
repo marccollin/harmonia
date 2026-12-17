@@ -104,9 +104,18 @@ public final class CompiledRuntime {
         return resolver.value(specification.sources()[index], attribute.span(), frame, context);
     }
 
-    /** Makes the evaluated {@code comp:with} bindings of {@code site} visible to interpreted code. */
-    public RenderFrame.Scope pushWith(int site, Object[] values, RenderFrame frame) {
-        return frame.pushOwned(ValueResolver.bind(withSpec(site).names(), values));
+    /** Marks the frame before the bindings of a {@code comp:with} are pushed. */
+    public int withMark(RenderFrame frame) {
+        return frame.mark();
+    }
+
+    /** Makes one evaluated {@code comp:with} binding visible to the next ones and to interpreted code. */
+    public void pushWith(int site, int index, Object value, RenderFrame frame) {
+        frame.pushOwned(java.util.Collections.singletonMap(withSpec(site).names()[index], value));
+    }
+
+    public void withRelease(RenderFrame frame, int mark) {
+        frame.release(mark);
     }
 
     private RenderPreparation.WithSpec withSpec(int site) {

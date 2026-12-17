@@ -138,7 +138,6 @@ public final class TemplateTypeValidator {
 
         AttributeNode with = directives.get("comp:with");
         if (with != null) {
-            Map<String, TypeRef> locals = new LinkedHashMap<>();
             for (Binding binding : bindings(with)) {
                 TypeResult value = validateExpression(
                         binding.expression(),
@@ -150,14 +149,13 @@ public final class TemplateTypeValidator {
                         scope,
                         owner,
                         accumulator);
-                locals.put(
+                scope = scope.child(Map.of(
                         binding.name(),
                         value.state() == TypeResult.State.VALID
                                 ? value.type().orElseThrow()
                                 : new TypeRef.Dynamic(
-                                        value.dynamicReason().orElse(DynamicReason.DYNAMIC_INPUT).name()));
+                                        value.dynamicReason().orElse(DynamicReason.DYNAMIC_INPUT).name())));
             }
-            scope = scope.child(locals);
         }
 
         for (Map.Entry<String, AttributeNode> directive : directives.entrySet()) {
