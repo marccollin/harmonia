@@ -9,6 +9,7 @@ import dev.harmonia.api.render.RenderingException;
 import dev.harmonia.api.render.SlotContent;
 import dev.harmonia.core.ast.template.AttributeNode;
 import dev.harmonia.core.ast.template.ElementNode;
+import dev.harmonia.core.render.PreparedPrograms.Interpolation;
 import dev.harmonia.core.render.PreparedPrograms.PreparedElement;
 import dev.harmonia.core.render.PreparedPrograms.PreparedValue;
 import dev.harmonia.core.render.program.RenderInstruction;
@@ -66,6 +67,17 @@ public final class ComponentRenderer {
             RenderInstruction.Element compiledCall, PreparedElement meta, RenderFrame caller, RenderContext context,
             Appendable output, Map<String, SlotContent> callerSlots)
             throws IOException {
+        renderCall(compiledCall, meta, caller, context, output, callerSlots, null);
+    }
+
+    /**
+     * {@code precomputed} holds, by position among the non-{@code comp:} attributes, parameter values the
+     * generated code already evaluated, or {@code FAIL} where the interpreter must evaluate them.
+     */
+    void renderCall(
+            RenderInstruction.Element compiledCall, PreparedElement meta, RenderFrame caller, RenderContext context,
+            Appendable output, Map<String, SlotContent> callerSlots, Object[] precomputed)
+            throws IOException {
         ElementNode call = compiledCall.target();
         Target target = targetsByTag.get(call.name());
         if (target == null) throw new RenderingException("Unknown component " + call.name().substring("comp:".length()));
@@ -73,7 +85,7 @@ public final class ComponentRenderer {
 
         CallPlan plan = plan(compiledCall, meta, target);
         Map<String, Object> parameters = plan.parameters() != null
-                ? planned(plan.parameters(), plan.defaults(), caller, context)
+                ? planned(plan.parameters(), plan.defaults(), caller, context, precomputed)
                 : parameters(call, target, caller, context);
         Map<String, SlotContent> slots = plan.slots() != null
                 ? planned(plan.slots(), caller, context, callerSlots)
@@ -88,7 +100,8 @@ public final class ComponentRenderer {
     private record CallPlan(Param[] parameters, Default[] defaults, SlotPlan slots) {
     }
 
-    private record Param(String name, AttributeNode attribute, boolean expression, PreparedValue prepared) {
+    private record Param(
+            String name, AttributeNode attribute, boolean expression, PreparedValue prepared, Interpolation interpolation) {
     }
 
     private record Default(String name, Object value) {
@@ -120,7 +133,9 @@ public final class ComponentRenderer {
             boolean expression = isExpression(attribute.value());
             PreparedValue prepared = expression && index < meta.attributes().size()
                     ? meta.attributes().get(index).value() : null;
-            params.add(new Param(name, attribute, expression, prepared));
+            Interpolation interpolation = !expression && Interpolator.hasExpression(attribute.value())
+                    && index < meta.attributes().size() ? meta.attributes().get(index).interpolation() : null;
+            params.add(new Param(name, attribute, expression, prepared, interpolation));
         }
         List<Default> missing = new ArrayList<>();
         for (ParameterContract parameter : target.contract().parameters()) {
@@ -177,35 +192,47 @@ public final class ComponentRenderer {
         return new SlotPlan(names.toArray(new String[0]), List.copyOf(contents));
     }
 
-    private Map<String, Object> planned(Param[] params, Default[] defaults, RenderFrame caller, RenderContext context) {
-        Map<String, Object> values = new LinkedHashMap<>((params.length + defaults.length) * 4 / 3 + 1);
-        for (Param param : params) {
+    private Map<String, Object> planned(
+            Param[] params, Default[] defaults, RenderFrame caller, RenderContext context, Object[] precomputed) {
+        int size = params.length + defaults.length;
+        String[] keys = new String[size];
+        Object[] values = new Object[size];
+        for (int index = 0; index < params.length; index++) {
+            Param param = params[index];
             Object value;
-            if (!param.expression()) {
-                value = param.attribute().value();
+            if (precomputed != null && precomputed[index] != CompiledRuntime.FAIL) {
+                value = precomputed[index];
+            } else if (!param.expression()) {
+                value = Interpolator.hasExpression(param.attribute().value())
+                        ? executor.interpolate(param.attribute(), param.interpolation(), caller, context)
+                        : param.attribute().value();
             } else if (param.prepared() != null) {
                 value = executor.value(param.prepared(), caller, context);
             } else {
                 value = executor.value(param.attribute(), caller, context);
             }
-            values.put(param.name(), value);
+            keys[index] = param.name();
+            values[index] = value;
         }
-        for (Default fallback : defaults) values.put(fallback.name(), fallback.value());
-        return values;
+        for (int index = 0; index < defaults.length; index++) {
+            keys[params.length + index] = defaults[index].name();
+            values[params.length + index] = defaults[index].value();
+        }
+        return new PackedMap<>(keys, values, size);
     }
 
     private Map<String, SlotContent> planned(
             SlotPlan plan, RenderFrame caller, RenderContext context, Map<String, SlotContent> callerSlots) {
-        Map<String, SlotContent> result = new LinkedHashMap<>(plan.names().length * 4 / 3 + 1);
-        for (int index = 0; index < plan.names().length; index++) {
-            result.put(plan.names()[index], content(plan.contents().get(index), caller, context, callerSlots));
+        String[] names = plan.names();
+        Object[] contents = new Object[names.length];
+        for (int index = 0; index < names.length; index++) {
+            contents[index] = content(plan.contents().get(index), caller, context, callerSlots);
         }
-        return result;
+        return new PackedMap<>(names, contents, names.length);
     }
 
     private static boolean isExpression(String value) {
-        String source = value.trim();
-        return (source.startsWith("${") || source.startsWith("@{") || source.startsWith("#{")) && source.endsWith("}");
+        return Interpolator.isSingleExpression(value);
     }
 
     public void render(
@@ -301,7 +328,7 @@ public final class ComponentRenderer {
 
     private SlotContent content(
             List<RenderInstruction> instructions, RenderFrame caller, RenderContext context, Map<String, SlotContent> callerSlots) {
-        return output -> executor.renderInstructions(instructions, caller, context, output, callerSlots);
+        return output -> executor.renderSlotContent(instructions, caller, context, output, callerSlots);
     }
 
     /** A fill that only forwards a slot the caller did not receive: the child's own fallback applies, as in Vue. */
@@ -333,8 +360,11 @@ public final class ComponentRenderer {
     }
 
     private Object value(AttributeNode attribute, RenderFrame caller, RenderContext context) {
-        return isExpression(attribute.value())
-                ? executor.value(attribute, caller, context)
+        if (isExpression(attribute.value())) {
+            return executor.value(attribute, caller, context);
+        }
+        return Interpolator.hasExpression(attribute.value())
+                ? executor.interpolate(attribute, null, caller, context)
                 : attribute.value();
     }
 

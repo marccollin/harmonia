@@ -9,8 +9,8 @@ final class BenchmarkEngines {
 
     static List<String> all() {
         return Boolean.getBoolean("benchmark.thim.enabled")
-                ? List.of("harmonia", "thymeleaf", "jte", "thim")
-                : List.of("harmonia", "thymeleaf", "jte");
+                ? List.of("harmonia", "harmonia-interpreted", "thymeleaf", "jte", "thim")
+                : List.of("harmonia", "harmonia-interpreted", "thymeleaf", "jte");
     }
 
     static Stream<String> arguments() {

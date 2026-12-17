@@ -1,0 +1,1133 @@
+package dev.harmonia.core.render;
+
+import dev.harmonia.api.render.RenderContext;
+import dev.harmonia.core.ast.expression.Expression;
+import dev.harmonia.core.ast.template.AttributeNode;
+import dev.harmonia.core.ast.template.ElementNode;
+import dev.harmonia.core.expression.ExpressionEvaluator;
+import dev.harmonia.core.parser.expression.ExpressionParser;
+import dev.harmonia.core.render.PreparedPrograms.EachSpec;
+import dev.harmonia.core.render.PreparedPrograms.Interpolation;
+import dev.harmonia.core.render.PreparedPrograms.InterpolationPart;
+import dev.harmonia.core.render.PreparedPrograms.InterpolationText;
+import dev.harmonia.core.render.PreparedPrograms.InterpolationValue;
+import dev.harmonia.core.render.PreparedPrograms.PreparedAttribute;
+import dev.harmonia.core.render.PreparedPrograms.PreparedDirective;
+import dev.harmonia.core.render.PreparedPrograms.PreparedElement;
+import dev.harmonia.core.render.PreparedPrograms.PreparedValue;
+import dev.harmonia.core.render.program.RenderInstruction;
+import dev.harmonia.core.render.program.RenderProgram;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Writes the Java source of a {@link CompiledProgram} for a render program.
+ *
+ * <p>Static markup, element structure, {@code comp:each}, {@code comp:if}, {@code comp:unless},
+ * {@code comp:text}, {@code comp:utext}, start tags and text interpolations are generated as
+ * straight-line code. Their expressions are compiled to Java: variables bound by {@code comp:each} live
+ * in Java locals, and properties are read through per-site caches. Compiled expressions have no side
+ * effects and give up (the {@code F} marker) wherever the interpreter would see an unresolved value; the
+ * generated code then evaluates that one expression with the interpreter, so unresolved-value policies
+ * and diagnostics are unchanged. Every other construct (component calls, slots, {@code comp:with},
+ * {@code comp:raw}, {@code comp:switch}, calls, indexes, URLs, messages) is handed back to the interpreter
+ * one element or expression at a time, so the output is identical to interpreted mode.
+ */
+public final class CompiledProgramGenerator {
+    private static final int MAX_CONSTANT = 16_000;
+    private static final System.Logger LOGGER = System.getLogger(CompiledProgramGenerator.class.getName());
+    private static final int CHUNK = 150;
+    private static final Set<String> STRUCTURAL = Set.of("comp:each", "comp:if", "comp:unless", "comp:text", "comp:utext");
+    private static final Set<String> OPERATORS =
+            Set.of("+", "==", "!=", "<", "<=", ">", ">=", "and", "or");
+    private static final String EVALUATOR = "dev.harmonia.core.expression.ExpressionEvaluator";
+
+    /** Returns the source of {@code packageName.className} for {@code program}. */
+    public String generate(RenderProgram program, String packageName, String className) {
+        ExpressionParser parser = new ExpressionParser();
+        RenderPreparation preparation = new RenderPreparation(parser);
+        PreparedPrograms prepared = preparation.prepare(List.of(program));
+        ValueResolver resolver = new ValueResolver(new ExpressionEvaluator(type -> Optional.empty()), parser);
+        Emitter emitter = new Emitter(prepared, preparation, new StartTagWriter(resolver, new Interpolator(resolver)));
+        emitter.path = program.template().resource().logicalPath();
+        emitter.children(program.instructions(), 1);
+        emitter.flush(1);
+        String path = program.template().resource().logicalPath();
+        StringBuilder source = new StringBuilder();
+        if (!packageName.isEmpty()) {
+            source.append("package ").append(packageName).append(";\n\n");
+        }
+        source.append("import dev.harmonia.core.render.CompiledRuntime;\n\n")
+                .append("/** Generated from ").append(comment(path)).append("; do not edit. */\n")
+                .append("public final class ").append(className)
+                .append(" extends dev.harmonia.core.render.CompiledProgram {\n")
+                .append("  public String templatePath() { return ").append(literal(path)).append("; }\n")
+                .append("  public String sourceDigest() { return ")
+                .append(literal(program.template().resource().sha256())).append("; }\n")
+                .append("  public int siteCount() { return ").append(emitter.site).append("; }\n")
+                .append(emitter.fragmentMembers()).append('\n')
+                .append("  private static final Object F = CompiledRuntime.FAIL;\n")
+                .append(emitter.fields).append('\n')
+                .append(emitter.methods).append('\n')
+                .append("  @Override\n")
+                .append("  protected void render(dev.harmonia.core.render.CompiledRuntime rt,")
+                .append(" dev.harmonia.core.render.RenderFrame frame, dev.harmonia.api.render.RenderContext ctx,")
+                .append(" Appendable out, java.util.Map<String, dev.harmonia.api.render.SlotContent> slots)")
+                .append(" throws java.io.IOException {\n")
+                .append(emitter.roots())
+                .append(emitter.code)
+                .append("  }\n}\n");
+        return source.toString();
+    }
+
+    private static String indent(int level) {
+        return "  ".repeat(level + 1);
+    }
+
+    private static String comment(String value) {
+        return value.replace("*/", "* /").replace("\n", " ").replace("\r", " ");
+    }
+
+    static String literal(String value) {
+        StringBuilder result = new StringBuilder("\"");
+        for (int index = 0; index < value.length(); index++) {
+            char c = value.charAt(index);
+            switch (c) {
+                case '\\' -> result.append("\\\\");
+                case '"' -> result.append("\\\"");
+                case '\n' -> result.append("\\n");
+                case '\r' -> result.append("\\r");
+                case '\t' -> result.append("\\t");
+                default -> {
+                    if (c < 0x20 || c > 0x7e) {
+                        result.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        result.append(c);
+                    }
+                }
+            }
+        }
+        return result.append('"').toString();
+    }
+
+    /** Whether the expression can be compiled: no calls, indexes or URLs, and only known operators. */
+    private static boolean eligible(Expression expression) {
+        if (expression instanceof Expression.Literal literal) {
+            Object value = literal.value();
+            return value == null || value instanceof Boolean || value instanceof String
+                    || value instanceof BigDecimal;
+        }
+        if (expression instanceof Expression.Variable) {
+            return true;
+        }
+        if (expression instanceof Expression.Property property) {
+            return eligible(property.target());
+        }
+        if (expression instanceof Expression.Unary unary) {
+            return (unary.operator().equals("not") || unary.operator().equals("-")) && eligible(unary.operand());
+        }
+        if (expression instanceof Expression.Binary binary) {
+            return OPERATORS.contains(binary.operator()) && eligible(binary.left()) && eligible(binary.right());
+        }
+        if (expression instanceof Expression.Elvis elvis) {
+            return eligible(elvis.left()) && eligible(elvis.right());
+        }
+        if (expression instanceof Expression.Ternary ternary) {
+            return eligible(ternary.condition()) && eligible(ternary.whenTrue()) && eligible(ternary.whenFalse());
+        }
+        return false;
+    }
+
+    private static void variables(Expression expression, Set<String> into) {
+        if (expression instanceof Expression.Variable variable) {
+            into.add(variable.name());
+        } else if (expression instanceof Expression.Property property) {
+            variables(property.target(), into);
+        } else if (expression instanceof Expression.Unary unary) {
+            variables(unary.operand(), into);
+        } else if (expression instanceof Expression.Binary binary) {
+            variables(binary.left(), into);
+            variables(binary.right(), into);
+        } else if (expression instanceof Expression.Elvis elvis) {
+            variables(elvis.left(), into);
+            variables(elvis.right(), into);
+        } else if (expression instanceof Expression.Ternary ternary) {
+            variables(ternary.condition(), into);
+            variables(ternary.whenTrue(), into);
+            variables(ternary.whenFalse(), into);
+        }
+    }
+
+    private static final class Emitter {
+        private final PreparedPrograms prepared;
+        private final RenderPreparation preparation;
+        private final StartTagWriter tags;
+        private StringBuilder code = new StringBuilder();
+        private final StringBuilder fields = new StringBuilder();
+        private final StringBuilder methods = new StringBuilder();
+        private StringBuilder pending = new StringBuilder();
+        private Map<String, String> scope = new HashMap<>();
+        private Map<String, String> rootLocals = new LinkedHashMap<>();
+        private final List<Integer> fragmentSites = new ArrayList<>();
+        private final List<Integer> fragmentLengths = new ArrayList<>();
+        private final Map<String, String> decimals = new LinkedHashMap<>();
+        /** One property site per property name keeps the constructor small in very large templates. */
+        private final Map<String, String> sites = new LinkedHashMap<>();
+        private String path = "";
+        private int site;
+        private int ids;
+
+        Emitter(PreparedPrograms prepared, RenderPreparation preparation, StartTagWriter tags) {
+            this.prepared = prepared;
+            this.preparation = preparation;
+            this.tags = tags;
+        }
+
+        String roots() {
+            StringBuilder result = new StringBuilder();
+            rootLocals.forEach((name, local) -> result.append(indent(1)).append("Object ").append(local)
+                    .append(" = rt.root(frame, ").append(literal(name)).append(");\n"));
+            return result.toString();
+        }
+
+        private void constant(String text) {
+            pending.append(text);
+        }
+
+        void flush(int level) {
+            for (int start = 0; start < pending.length(); start += MAX_CONSTANT) {
+                int end = Math.min(pending.length(), start + MAX_CONSTANT);
+                code.append(indent(level)).append("out.append(").append(literal(pending.substring(start, end)))
+                        .append(");\n");
+            }
+            pending.setLength(0);
+        }
+
+        private void statement(int level, String text) {
+            flush(level);
+            code.append(indent(level)).append(text).append('\n');
+        }
+
+        /**
+         * Emits sibling instructions. A long list is split into helper methods of at most CHUNK
+         * instructions so that no generated method approaches the JVM limit of 64 KiB of bytecode.
+         */
+        void children(List<RenderInstruction> list, int level) {
+            int total = 0;
+            for (RenderInstruction child : list) {
+                total += 1 + count(child);
+            }
+            if (total <= CHUNK) {
+                list.forEach(child -> emit(child, level));
+                return;
+            }
+            List<RenderInstruction> group = new ArrayList<>();
+            int size = 0;
+            for (RenderInstruction child : list) {
+                int weight = 1 + count(child);
+                if (weight > CHUNK) {
+                    outline(group, level);
+                    group.clear();
+                    size = 0;
+                    emit(child, level);
+                    continue;
+                }
+                if (size + weight > CHUNK) {
+                    outline(group, level);
+                    group.clear();
+                    size = 0;
+                }
+                group.add(child);
+                size += weight;
+            }
+            outline(group, level);
+        }
+
+        /** Emits {@code group} as its own method, passing the loop variables currently in scope. */
+        private void outline(List<RenderInstruction> group, int level) {
+            if (group.isEmpty()) {
+                return;
+            }
+            flush(level);
+            StringBuilder savedCode = code;
+            StringBuilder savedPending = pending;
+            Map<String, String> savedRoots = rootLocals;
+            code = new StringBuilder();
+            pending = new StringBuilder();
+            rootLocals = new LinkedHashMap<>();
+            group.forEach(child -> emit(child, 1));
+            flush(1);
+            String body = roots() + code;
+            code = savedCode;
+            pending = savedPending;
+            rootLocals = savedRoots;
+            Set<String> locals = new LinkedHashSet<>();
+            scope.values().stream().filter(local -> local != null).sorted().forEach(locals::add);
+            int id = ids++;
+            StringBuilder declaration = new StringBuilder();
+            StringBuilder arguments = new StringBuilder();
+            for (String local : locals) {
+                declaration.append(", ").append(local.startsWith("state")
+                        ? "dev.harmonia.core.render.RenderFrame.IterationState " : "Object ").append(local);
+                arguments.append(", ").append(local);
+            }
+            methods.append("  private void c").append(id)
+                    .append("(CompiledRuntime rt, dev.harmonia.core.render.RenderFrame frame,")
+                    .append(" dev.harmonia.api.render.RenderContext ctx, Appendable out,")
+                    .append(" java.util.Map<String, dev.harmonia.api.render.SlotContent> slots")
+                    .append(declaration).append(") throws java.io.IOException {\n").append(body).append("  }\n");
+            code.append(indent(level)).append("c").append(id).append("(rt, frame, ctx, out, slots")
+                    .append(arguments).append(");\n");
+        }
+
+        // ---- expressions -------------------------------------------------------------------------
+
+        /**
+         * Generates a method evaluating {@code expression} and returns the call that invokes it, or null
+         * when the expression must be left to the interpreter. The call yields the value or {@code F}.
+         */
+        private String expression(Expression expression) {
+            if (expression == null || !eligible(expression)) {
+                return null;
+            }
+            Set<String> names = new LinkedHashSet<>();
+            variables(expression, names);
+            Map<String, Param> params = new LinkedHashMap<>();
+            List<String> arguments = new ArrayList<>();
+            for (String name : names) {
+                String local;
+                boolean root = false;
+                if (scope.containsKey(name)) {
+                    local = scope.get(name);
+                    if (local == null) {
+                        return null;
+                    }
+                } else {
+                    local = rootLocals.get(name);
+                    if (local == null) {
+                        local = "r" + rootLocals.size();
+                        rootLocals.put(name, local);
+                    }
+                    root = true;
+                }
+                params.put(name, new Param("v" + params.size(), root));
+                arguments.add(local);
+            }
+            int id = ids++;
+            StringBuilder body = new StringBuilder();
+            String result = new ExpressionWriter(body, params).write(expression);
+            methods.append("  private Object e").append(id).append("(CompiledRuntime rt");
+            params.values().forEach(param -> methods.append(", Object ").append(param.name));
+            methods.append(") {\n").append(body).append("    return ").append(result).append(";\n  }\n");
+            return "e" + id + "(rt" + (arguments.isEmpty() ? "" : ", " + String.join(", ", arguments)) + ")";
+        }
+
+        private record Param(String name, boolean root) {
+        }
+
+        private final class ExpressionWriter {
+            private final StringBuilder body;
+            private final Map<String, Param> params;
+            private int temporaries;
+
+            ExpressionWriter(StringBuilder body, Map<String, Param> params) {
+                this.body = body;
+                this.params = params;
+            }
+
+            private String temporary() {
+                return "t" + temporaries++;
+            }
+
+            private void line(String text) {
+                body.append("    ").append(text).append('\n');
+            }
+
+            String write(Expression expression) {
+                if (expression instanceof Expression.Literal literal) {
+                    return constantValue(literal.value());
+                }
+                if (expression instanceof Expression.Variable variable) {
+                    Param param = params.get(variable.name());
+                    if (param.root) {
+                        line("if (" + param.name + " == F) return F;");
+                    }
+                    return param.name;
+                }
+                if (expression instanceof Expression.Property property) {
+                    String target = write(property.target());
+                    String site = sites.computeIfAbsent(property.name(), name -> {
+                        String field = "p" + sites.size();
+                        fields.append("  private final ").append(EVALUATOR).append(".PropertySite ").append(field)
+                                .append(" = new ").append(EVALUATOR).append(".PropertySite(")
+                                .append(literal(name)).append(");\n");
+                        return field;
+                    });
+                    String result = temporary();
+                    line("Object " + result + " = rt.read(" + site + ", " + target + ");");
+                    line("if (" + result + " == F) return F;");
+                    return result;
+                }
+                if (expression instanceof Expression.Unary unary) {
+                    String operand = write(unary.operand());
+                    String result = temporary();
+                    line("Object " + result + " = " + (unary.operator().equals("not")
+                            ? "CompiledRuntime.not(" + operand + ")"
+                            : EVALUATOR + ".negate(" + operand + ")") + ";");
+                    return result;
+                }
+                if (expression instanceof Expression.Binary binary) {
+                    return binary(binary);
+                }
+                if (expression instanceof Expression.Elvis elvis) {
+                    String left = write(elvis.left());
+                    String result = temporary();
+                    line("Object " + result + ";");
+                    line("if (" + left + " != null) {");
+                    line("  " + result + " = " + left + ";");
+                    line("} else {");
+                    String right = write(elvis.right());
+                    line("  " + result + " = " + right + ";");
+                    line("}");
+                    return result;
+                }
+                Expression.Ternary ternary = (Expression.Ternary) expression;
+                String condition = write(ternary.condition());
+                String result = temporary();
+                line("Object " + result + ";");
+                line("if (CompiledRuntime.truthy(" + condition + ")) {");
+                String whenTrue = write(ternary.whenTrue());
+                line("  " + result + " = " + whenTrue + ";");
+                line("} else {");
+                String whenFalse = write(ternary.whenFalse());
+                line("  " + result + " = " + whenFalse + ";");
+                line("}");
+                return result;
+            }
+
+            private String binary(Expression.Binary binary) {
+                String left = write(binary.left());
+                String result = temporary();
+                String operator = binary.operator();
+                if (operator.equals("and") || operator.equals("or")) {
+                    line("Object " + result + ";");
+                    line("if (" + (operator.equals("and") ? "!" : "") + "CompiledRuntime.truthy(" + left + ")) {");
+                    line("  " + result + " = " + (operator.equals("and") ? "Boolean.FALSE" : "Boolean.TRUE") + ";");
+                    line("} else {");
+                    String right = write(binary.right());
+                    line("  " + result + " = Boolean.valueOf(CompiledRuntime.truthy(" + right + "));");
+                    line("}");
+                    return result;
+                }
+                String right = write(binary.right());
+                String value = switch (operator) {
+                    case "+" -> EVALUATOR + ".add(" + left + ", " + right + ")";
+                    case "==" -> "CompiledRuntime.equal(" + left + ", " + right + ")";
+                    case "!=" -> "Boolean.valueOf(!" + EVALUATOR + ".equalValues(" + left + ", " + right + "))";
+                    case "<" -> "Boolean.valueOf(" + EVALUATOR + ".lessThan(" + left + ", " + right + "))";
+                    case "<=" -> "Boolean.valueOf(" + EVALUATOR + ".lessOrEqual(" + left + ", " + right + "))";
+                    case ">" -> "Boolean.valueOf(" + EVALUATOR + ".greaterThan(" + left + ", " + right + "))";
+                    default -> "Boolean.valueOf(" + EVALUATOR + ".greaterOrEqual(" + left + ", " + right + "))";
+                };
+                line("Object " + result + " = " + value + ";");
+                return result;
+            }
+
+            private String constantValue(Object value) {
+                if (value == null) {
+                    return "null";
+                }
+                if (value instanceof Boolean flag) {
+                    return flag ? "Boolean.TRUE" : "Boolean.FALSE";
+                }
+                if (value instanceof String text) {
+                    return literal(text);
+                }
+                String key = value.toString();
+                String name = decimals.get(key);
+                if (name == null) {
+                    name = "K" + decimals.size();
+                    decimals.put(key, name);
+                    fields.append("  private static final java.math.BigDecimal ").append(name)
+                            .append(" = new java.math.BigDecimal(").append(literal(key)).append(");\n");
+                }
+                return name;
+            }
+        }
+
+        /** Emits statements evaluating {@code directive} and returns a Java boolean expression for it. */
+        private String truthyCode(PreparedDirective directive, int current, int which, int level) {
+            String slow = "rt.test(" + current + ", " + which + ", frame, ctx)";
+            String fast = directive.value() != null && directive.value().message() == null
+                    ? expression(directive.value().expression())
+                    : null;
+            if (fast == null) {
+                return slow;
+            }
+            String value = "c" + ids++;
+            statement(level, "Object " + value + " = " + fast + ";");
+            return "(" + value + " == F ? " + slow + " : CompiledRuntime.truthy(" + value + "))";
+        }
+
+        // ---- instructions ------------------------------------------------------------------------
+
+        private void emit(RenderInstruction instruction, int level) {
+            int current = site++;
+            if (instruction instanceof RenderInstruction.Literal literal) {
+                if (!Interpolator.hasExpression(literal.text())) {
+                    constant(literal.text());
+                } else {
+                    Interpolation interpolation = prepared.interpolations().get(literal);
+                    if (interpolation == null) {
+                        statement(level, "rt.literal(" + current + ", frame, ctx, out);");
+                    } else {
+                        interpolatedText(interpolation, current, level);
+                    }
+                }
+            } else if (instruction instanceof RenderInstruction.Comment comment) {
+                constant(comment.text());
+            } else if (instruction instanceof RenderInstruction.Doctype doctype) {
+                constant(doctype.text());
+            } else {
+                RenderInstruction.Element element = (RenderInstruction.Element) instruction;
+                PreparedElement meta = prepared.elements().get(element.target());
+                if (meta != null && meta.kind() == PreparedPrograms.ElementKind.CALL
+                        && meta.eachDirective() == null && meta.with() == null
+                        && meta.condition() == null && meta.unless() == null) {
+                    call(element, meta, current, level);
+                } else if (meta != null && meta.kind() == PreparedPrograms.ElementKind.SLOT
+                        && slotName(element) != null) {
+                    slot(element, current, level);
+                } else if (!inlinable(meta, element)) {
+                    if (meta != null && meta.switchOn() != null && meta.raw() == null
+                            && !switchable(element)) {
+                        LOGGER.log(System.Logger.Level.INFO, path + ":" + element.target().span().startLine()
+                                + ": comp:switch has more than " + CHUNK
+                                + " child instructions; it stays interpreted. Split it to compile it.");
+                    }
+                    statement(level, "rt.interpret(" + current + ", frame, ctx, out, slots);");
+                    site += descendants(element);
+                } else if (meta.eachDirective() != null) {
+                    each(element, meta, current, level);
+                } else {
+                    body(element, meta, current, level);
+                }
+            }
+        }
+
+        private static String slotName(RenderInstruction.Element element) {
+            for (AttributeNode attribute : element.target().attributes()) {
+                if (attribute.name().equalsIgnoreCase("name")) {
+                    return attribute.value();
+                }
+            }
+            return null;
+        }
+
+        private void slot(RenderInstruction.Element element, int current, int level) {
+            int id = ids++;
+            statement(level, "dev.harmonia.api.render.SlotContent slot" + id + " = slots.get("
+                    + literal(slotName(element)) + ");");
+            statement(level, "if (slot" + id + " == null) {");
+            for (RenderInstruction child : element.children()) {
+                emit(child, level + 1);
+            }
+            flush(level + 1);
+            statement(level, "} else {");
+            statement(level + 1, "slot" + id + ".render(out);");
+            statement(level, "}");
+        }
+
+        /**
+         * A component call: parameter expressions are evaluated by generated code and the slot contents become
+         * generated fragments; the contract checks and the component itself stay in the runtime.
+         */
+        private void call(RenderInstruction.Element element, PreparedElement meta, int current, int level) {
+            List<AttributeNode> attributes = element.target().attributes();
+            List<String> values = new ArrayList<>();
+            boolean any = false;
+            for (int index = 0; index < attributes.size(); index++) {
+                AttributeNode attribute = attributes.get(index);
+                if (attribute.name().startsWith("comp:")) {
+                    continue;
+                }
+                String fast = null;
+                String text = attribute.value().trim();
+                if (text.startsWith("${") && Interpolator.isSingleExpression(text) && index < meta.attributes().size()) {
+                    PreparedValue value = meta.attributes().get(index).value();
+                    fast = value == null || value.message() != null ? null : expression(value.expression());
+                }
+                any |= fast != null;
+                values.add(fast == null ? "F" : fast);
+            }
+            String array = "null";
+            if (any) {
+                array = "pv" + ids++;
+                statement(level, "Object[] " + array + " = {" + String.join(", ", values) + "};");
+            }
+            statement(level, "rt.call(" + current + ", " + array + ", frame, ctx, out, slots);");
+            int start = current + 1;
+            List<RenderInstruction> implicit = new ArrayList<>();
+            List<Integer> implicitSites = new ArrayList<>();
+            for (RenderInstruction child : element.children()) {
+                if (child instanceof RenderInstruction.Element fill
+                        && fill.target().name().equalsIgnoreCase("comp:fill")) {
+                    List<Integer> sites = new ArrayList<>();
+                    int next = start + 1;
+                    for (RenderInstruction inner : fill.children()) {
+                        sites.add(next);
+                        next += 1 + count(inner);
+                    }
+                    fragment(fill.children(), sites);
+                } else {
+                    implicit.add(child);
+                    implicitSites.add(start);
+                }
+                start += 1 + count(child);
+            }
+            fragment(implicit, implicitSites);
+            site = current + 1 + (start - current - 1);
+        }
+
+        private static int count(RenderInstruction instruction) {
+            return instruction instanceof RenderInstruction.Element element ? descendants(element) : 0;
+        }
+
+        /** Generates the method that renders {@code list}, whose instructions start at {@code starts}. */
+        private void fragment(List<RenderInstruction> list, List<Integer> starts) {
+            if (list.isEmpty()) {
+                return;
+            }
+            StringBuilder savedCode = code;
+            StringBuilder savedPending = pending;
+            Map<String, String> savedScope = scope;
+            Map<String, String> savedRoots = rootLocals;
+            int savedSite = site;
+            code = new StringBuilder();
+            pending = new StringBuilder();
+            scope = new HashMap<>();
+            rootLocals = new LinkedHashMap<>();
+            for (int index = 0; index < list.size(); index++) {
+                site = starts.get(index);
+                emit(list.get(index), 1);
+            }
+            flush(1);
+            String body = roots() + code;
+            code = savedCode;
+            pending = savedPending;
+            scope = savedScope;
+            rootLocals = savedRoots;
+            site = savedSite;
+            int index = fragmentSites.size();
+            fragmentSites.add(starts.get(0));
+            fragmentLengths.add(list.size());
+            methods.append("  private void f").append(index)
+                    .append("(CompiledRuntime rt, dev.harmonia.core.render.RenderFrame frame,")
+                    .append(" dev.harmonia.api.render.RenderContext ctx, Appendable out,")
+                    .append(" java.util.Map<String, dev.harmonia.api.render.SlotContent> slots)")
+                    .append(" throws java.io.IOException {\n").append(body).append("  }\n");
+        }
+
+        String fragmentMembers() {
+            if (fragmentSites.isEmpty()) {
+                return "";
+            }
+            StringBuilder result = new StringBuilder();
+            result.append("  public int fragmentCount() { return ").append(fragmentSites.size()).append("; }\n");
+            result.append("  public int fragmentSite(int index) { return ").append(table(fragmentSites)).append("[index]; }\n");
+            result.append("  public int fragmentLength(int index) { return ").append(table(fragmentLengths))
+                    .append("[index]; }\n");
+            result.append("  @Override\n  protected void fragment(int index, CompiledRuntime rt,")
+                    .append(" dev.harmonia.core.render.RenderFrame frame, dev.harmonia.api.render.RenderContext ctx,")
+                    .append(" Appendable out, java.util.Map<String, dev.harmonia.api.render.SlotContent> slots)")
+                    .append(" throws java.io.IOException {\n    switch (index) {\n");
+            for (int index = 0; index < fragmentSites.size(); index++) {
+                result.append("      case ").append(index).append(" -> f").append(index)
+                        .append("(rt, frame, ctx, out, slots);\n");
+            }
+            return result.append("      default -> throw new IndexOutOfBoundsException(index);\n    }\n  }\n").toString();
+        }
+
+        private static String table(List<Integer> values) {
+            StringBuilder result = new StringBuilder("new int[] {");
+            for (int index = 0; index < values.size(); index++) {
+                result.append(index == 0 ? "" : ", ").append(values.get(index));
+            }
+            return result.append('}').toString();
+        }
+
+        private void interpolatedText(Interpolation interpolation, int current, int level) {
+            List<InterpolationPart> parts = interpolation.parts();
+            for (int index = 0; index < parts.size(); index++) {
+                if (parts.get(index) instanceof InterpolationText text) {
+                    constant(text.text());
+                } else {
+                    String value = interpolationValue((InterpolationValue) parts.get(index), current, -1, index, level);
+                    statement(level, "dev.harmonia.core.render.Escapers.appendText(out, " + value + ");");
+                }
+            }
+        }
+
+        /** Emits statements computing one interpolation part and returns the variable holding its text. */
+        private String interpolationValue(
+                InterpolationValue part, int current, int attribute, int index, int level) {
+            String slow = "rt.part(" + current + ", " + attribute + ", " + index + ", frame, ctx)";
+            String fast = part.value().message() == null ? expression(part.value().expression()) : null;
+            String text = "s" + ids++;
+            if (fast == null) {
+                statement(level, "String " + text + " = " + slow + ";");
+                return text;
+            }
+            String value = "p" + ids++;
+            String rendered = part.url()
+                    ? "dev.harmonia.core.render.Escapers.url(CompiledRuntime.string(" + value + "))"
+                    : "CompiledRuntime.string(" + value + ")";
+            statement(level, "Object " + value + " = " + fast + ";");
+            statement(level, "String " + text + " = " + value + " == F ? " + slow + " : " + rendered + ";");
+            return text;
+        }
+
+        private void each(RenderInstruction.Element element, PreparedElement meta, int current, int level) {
+            int id = ids++;
+            EachSpec specification = meta.each() != null
+                    ? meta.each()
+                    : preparation.each(meta.eachDirective().attribute(), false);
+            String fast = specification.expression() != null ? expression(specification.expression()) : null;
+            if (fast == null) {
+                statement(level, "java.util.List<?> items" + id + " = rt.eachValues(" + current + ", frame, ctx);");
+            } else {
+                statement(level, "Object source" + id + " = " + fast + ";");
+                statement(level, "java.util.List<?> items" + id + " = source" + id + " == F ? rt.eachValues("
+                        + current + ", frame, ctx) : rt.iterable(source" + id + ");");
+            }
+            statement(level, "int count" + id + " = items" + id + ".size();");
+            statement(level, "try (dev.harmonia.core.render.RenderFrame.IterationScope scope" + id
+                    + " = rt.pushEach(" + current + ", frame)) {");
+            statement(level + 1, "for (int index" + id + " = 0; index" + id + " < count" + id + "; index"
+                    + id + "++) {");
+            statement(level + 2, "Object item" + id + " = items" + id + ".get(index" + id + ");");
+            statement(level + 2, "dev.harmonia.core.render.RenderFrame.IterationState state" + id
+                    + " = rt.state(index" + id + ", count" + id + ");");
+            statement(level + 2, "scope" + id + ".set(item" + id + ", state" + id + ");");
+            Map<String, String> saved = new HashMap<>(scope);
+            String state = specification.state();
+            if (state != null && state.equals(specification.item())) {
+                scope.put(state, null);
+            } else {
+                scope.put(specification.item(), "item" + id);
+                if (state != null) {
+                    scope.put(state, "state" + id);
+                }
+            }
+            body(element, meta, current, level + 2);
+            scope.clear();
+            scope.putAll(saved);
+            statement(level + 1, "}");
+            statement(level, "}");
+        }
+
+        private void body(RenderInstruction.Element element, PreparedElement meta, int current, int level) {
+            if (meta.with() == null) {
+                guardedBody(element, meta, current, level);
+                return;
+            }
+            // Bindings are evaluated from left to right; each one is visible to the next.
+            int id = ids++;
+            RenderPreparation.WithSpec specification = preparation.with(meta.with().attribute());
+            int count = specification.names().length;
+            Map<String, String> saved = new HashMap<>(scope);
+            statement(level, "dev.harmonia.core.render.RenderFrame.WithScope with" + id + " = rt.openWith("
+                    + current + ", frame);");
+            statement(level, "try {");
+            for (int index = 0; index < count; index++) {
+                String local = "w" + id + "x" + index;
+                String slow = "rt.withValue(" + current + ", " + index + ", frame, ctx)";
+                String fast = specification.expressions()[index] == null
+                        ? null : expression(specification.expressions()[index]);
+                if (fast == null) {
+                    statement(level + 1, "Object " + local + " = " + slow + ";");
+                } else {
+                    statement(level + 1, "Object " + local + " = " + fast + ";");
+                    statement(level + 1, "if (" + local + " == F) {");
+                    statement(level + 2, local + " = " + slow + ";");
+                    statement(level + 1, "}");
+                }
+                statement(level + 1, "with" + id + ".set(" + index + ", " + local + ");");
+                scope.put(specification.names()[index], local);
+            }
+            guardedBody(element, meta, current, level + 1);
+            flush(level + 1);
+            scope.clear();
+            scope.putAll(saved);
+            statement(level, "} finally {");
+            statement(level + 1, "with" + id + ".close();");
+            statement(level, "}");
+        }
+
+        private void guardedBody(RenderInstruction.Element element, PreparedElement meta, int current, int level) {
+            boolean guarded = meta.condition() != null || meta.unless() != null;
+            int inner = level;
+            if (guarded) {
+                String ok = "ok" + ids++;
+                if (meta.condition() != null) {
+                    statement(level, "boolean " + ok + " = " + truthyCode(meta.condition(), current, 0, level) + ";");
+                    if (meta.unless() != null) {
+                        statement(level, "if (" + ok + ") {");
+                        String unless = truthyCode(meta.unless(), current, 1, level + 1);
+                        statement(level + 1, ok + " = !" + unless + ";");
+                        statement(level, "}");
+                    }
+                } else {
+                    statement(level, "boolean " + ok + " = !" + truthyCode(meta.unless(), current, 1, level) + ";");
+                }
+                statement(level, "if (" + ok + ") {");
+                inner = level + 1;
+            }
+            if (meta.kind() == PreparedPrograms.ElementKind.BLOCK) {
+                content(element, meta, current, inner);
+            } else {
+                tagged(element, meta, current, inner);
+            }
+            if (guarded) {
+                flush(inner);
+                statement(level, "}");
+            }
+        }
+
+        private void content(RenderInstruction.Element element, PreparedElement meta, int current, int level) {
+            if (meta.switchOn() == null) {
+                children(element.children(), level);
+                return;
+            }
+            int id = ids++;
+            List<RenderInstruction> list = element.children();
+            int[] sites = new int[list.size()];
+            int position = site;
+            for (int index = 0; index < sites.length; index++) {
+                sites[index] = position;
+                position += 1 + count(list.get(index));
+            }
+            statement(level, "Object selected" + id + " = " + valueOrSlow(
+                    meta.switchOn(), "rt.selector(" + current + ", frame, ctx)", level) + ";");
+            statement(level, "int chosen" + id + " = -1;");
+            int fallback = -1;
+            for (int index = 0; index < sites.length; index++) {
+                if (!(list.get(index) instanceof RenderInstruction.Element child)) continue;
+                PreparedElement branch = prepared.elements().get(child.target());
+                if (branch == null || branch.branch() == null) continue;
+                if (branch.branch().attribute().value().trim().equals("*")) {
+                    fallback = sites[index];
+                    continue;
+                }
+                statement(level, "if (chosen" + id + " < 0) {");
+                String candidate = valueOrSlow(
+                        branch.branch(), "rt.branch(" + sites[index] + ", frame, ctx)", level + 1);
+                statement(level + 1, "if (CompiledRuntime.sameValue(selected" + id + ", " + candidate + ")) {");
+                statement(level + 2, "chosen" + id + " = " + sites[index] + ";");
+                statement(level + 1, "}");
+                statement(level, "}");
+            }
+            if (fallback >= 0) {
+                statement(level, "if (chosen" + id + " < 0) chosen" + id + " = " + fallback + ";");
+            }
+            for (int index = 0; index < sites.length; index++) {
+                RenderInstruction child = list.get(index);
+                PreparedElement branch = child instanceof RenderInstruction.Element candidate
+                        ? prepared.elements().get(candidate.target())
+                        : null;
+                if (branch != null && branch.branch() != null) {
+                    statement(level, "if (chosen" + id + " == " + sites[index] + ") {");
+                    emit(child, level + 1);
+                    flush(level + 1);
+                    statement(level, "}");
+                } else {
+                    emit(child, level);
+                }
+            }
+        }
+
+        /** Emits the statements computing a directive value, using generated code when it is available. */
+        private String valueOrSlow(PreparedDirective directive, String slow, int level) {
+            String fast = directive.value() != null && directive.value().message() == null
+                    ? expression(directive.value().expression())
+                    : null;
+            if (fast == null) {
+                return slow;
+            }
+            String name = "v" + ids++;
+            statement(level, "Object " + name + " = " + fast + ";");
+            statement(level, "if (" + name + " == F) " + name + " = " + slow + ";");
+            return name;
+        }
+
+        private void tagged(RenderInstruction.Element element, PreparedElement meta, int current, int inner) {
+            ElementNode target = element.target();
+            if (isStatic(target)) {
+                constant(staticStart(target, meta));
+            } else {
+                if (!dynamicStart(target, meta, current, inner)) {
+                    statement(inner, "rt.startTag(" + current + ", frame, ctx, out);");
+                }
+            }
+            int childSite = site;
+            if (!target.voidElement()) {
+                if (meta.text() != null) {
+                    textDirective(meta.text(), "text", "Escapers.text", current, inner);
+                    site += descendants(element);
+                } else if (meta.utext() != null) {
+                    textDirective(meta.utext(), "utext", null, current, inner);
+                    site += descendants(element);
+                } else {
+                    content(element, meta, current, inner);
+                }
+                constant("</" + target.name() + ">");
+            } else {
+                site = childSite + descendants(element);
+            }
+        }
+
+        private void textDirective(PreparedDirective directive, String method, String escaper, int current, int level) {
+            String slow = "rt." + method + "(" + current + ", frame, ctx, out);";
+            String fast = directive.value() != null && directive.value().message() == null
+                    ? expression(directive.value().expression())
+                    : null;
+            if (fast == null) {
+                statement(level, slow);
+                return;
+            }
+            String value = "x" + ids++;
+            statement(level, "Object " + value + " = " + fast + ";");
+            String rendered = "CompiledRuntime.string(" + value + ")";
+            statement(level, "if (" + value + " == F) {");
+            statement(level + 1, slow);
+            statement(level, "} else {");
+            statement(level + 1, escaper == null
+                    ? "out.append(" + rendered + ");"
+                    : "dev.harmonia.core.render.Escapers.appendText(out, " + rendered + ");");
+            statement(level, "}");
+        }
+
+        /**
+         * Inlines a start tag whose attribute names are all distinct and whose class list is simple; any
+         * other shape is left to {@link StartTagWriter}, which handles duplicates and merging.
+         */
+        private boolean dynamicStart(ElementNode element, PreparedElement meta, int current, int level) {
+            List<AttributeNode> attributes = element.attributes();
+            Set<String> keys = new HashSet<>();
+            Set<String> tokens = new LinkedHashSet<>();
+            List<String> staticTokens = new ArrayList<>();
+            int classAttribute = -1;
+            List<Integer> classFlags = new ArrayList<>();
+            for (int index = 0; index < attributes.size(); index++) {
+                AttributeNode attribute = attributes.get(index);
+                String name = attribute.name().toLowerCase(Locale.ROOT);
+                if (name.startsWith("comp:attr-")) {
+                    String key = name.substring("comp:attr-".length());
+                    if (key.equals("class") || !keys.add(key)) {
+                        return false;
+                    }
+                } else if (name.startsWith("comp:class-")) {
+                    if (!tokens.add(attribute.name().substring("comp:class-".length()))) {
+                        return false;
+                    }
+                    classFlags.add(index);
+                } else if (name.startsWith("comp:")) {
+                    if (!STRUCTURAL.contains(name)) {
+                        return false;
+                    }
+                } else if (name.equals("class")) {
+                    if (!keys.add(name) || Interpolator.hasExpression(attribute.value()) || attribute.quote() == 0
+                            || !classFlags.isEmpty()) {
+                        return false;
+                    }
+                    for (String token : attribute.value().trim().split("\\s+")) {
+                        if (!token.isEmpty()) {
+                            if (!tokens.add(token)) {
+                                return false;
+                            }
+                            staticTokens.add(token);
+                        }
+                    }
+                    if (staticTokens.isEmpty()) {
+                        return false;
+                    }
+                    classAttribute = index;
+                } else {
+                    if (!keys.add(name) || (attribute.quote() == 0 && Interpolator.hasExpression(attribute.value()))) {
+                        return false;
+                    }
+                }
+            }
+            if (classAttribute < 0 && !classFlags.isEmpty() && !keys.add("class")) {
+                return false;
+            }
+            int id = ids++;
+            for (int index = 0; index < attributes.size(); index++) {
+                AttributeNode attribute = attributes.get(index);
+                String name = attribute.name().toLowerCase(Locale.ROOT);
+                if (name.startsWith("comp:attr-")) {
+                    String slow = "rt.dynamicAttr(" + current + ", " + index + ", frame, ctx)";
+                    String fast = attribute.value().trim().startsWith("@{") ? null : attributeExpression(attribute);
+                    if (fast == null) {
+                        statement(level, "String a" + id + "_" + index + " = " + slow + ";");
+                    } else {
+                        statement(level, "Object d" + id + "_" + index + " = " + fast + ";");
+                        statement(level, "String a" + id + "_" + index + " = d" + id + "_" + index + " == F ? "
+                                + slow + " : CompiledRuntime.attributeValue(d" + id + "_" + index + ");");
+                    }
+                } else if (name.startsWith("comp:class-")) {
+                    String slow = "rt.flag(" + current + ", " + index + ", frame, ctx)";
+                    String fast = attributeExpression(attribute);
+                    if (fast == null) {
+                        statement(level, "boolean f" + id + "_" + index + " = " + slow + ";");
+                    } else {
+                        statement(level, "Object d" + id + "_" + index + " = " + fast + ";");
+                        statement(level, "boolean f" + id + "_" + index + " = d" + id + "_" + index + " == F ? "
+                                + slow + " : CompiledRuntime.truthy(d" + id + "_" + index + ");");
+                    }
+                } else if (!name.startsWith("comp:") && Interpolator.hasExpression(attribute.value())) {
+                    interpolatedAttribute(meta, attribute, current, index, "a" + id + "_" + index, level);
+                }
+            }
+            constant("<" + element.name());
+            for (int index = 0; index < attributes.size(); index++) {
+                AttributeNode attribute = attributes.get(index);
+                String name = attribute.name().toLowerCase(Locale.ROOT);
+                String local = "a" + id + "_" + index;
+                if (name.startsWith("comp:attr-")) {
+                    statement(level, "if (" + local + " != null) {");
+                    constant(" " + attribute.name().substring("comp:attr-".length()) + "=\"");
+                    flush(level + 1);
+                    statement(level + 1, "dev.harmonia.core.render.Escapers.appendAttribute(out, " + local + ", '\"');");
+                    constant("\"");
+                    flush(level + 1);
+                    statement(level, "}");
+                } else if (name.startsWith("comp:")) {
+                    continue;
+                } else if (index == classAttribute) {
+                    constant(" class=\"" + Escapers.attribute(String.join(" ", staticTokens), '"'));
+                    for (int flagIndex : classFlags) {
+                        statement(level, "if (f" + id + "_" + flagIndex + ") {");
+                        constant(" " + Escapers.attribute(
+                                attributes.get(flagIndex).name().substring("comp:class-".length()), '"'));
+                        flush(level + 1);
+                        statement(level, "}");
+                    }
+                    constant("\"");
+                } else if (Interpolator.hasExpression(attribute.value())) {
+                    constant(" " + attribute.name() + "=\"");
+                    statement(level, "dev.harmonia.core.render.Escapers.appendAttribute(out, " + local + ", '\"');");
+                    constant("\"");
+                } else {
+                    constant(" " + attribute.name());
+                    if (attribute.quote() != 0) {
+                        constant("=\"" + Escapers.attribute(attribute.value(), '"') + "\"");
+                    }
+                }
+            }
+            if (classAttribute < 0 && !classFlags.isEmpty()) {
+                StringBuilder any = new StringBuilder();
+                for (int flagIndex : classFlags) {
+                    any.append(any.length() == 0 ? "" : " || ").append("f").append(id).append('_').append(flagIndex);
+                }
+                statement(level, "if (" + any + ") {");
+                constant(" class=\"");
+                flush(level + 1);
+                statement(level + 1, "boolean sep" + id + " = false;");
+                for (int flagIndex : classFlags) {
+                    statement(level + 1, "if (f" + id + "_" + flagIndex + ") {");
+                    statement(level + 2, "if (sep" + id + ") out.append(' ');");
+                    statement(level + 2, "sep" + id + " = true;");
+                    constant(Escapers.attribute(attributes.get(flagIndex).name().substring("comp:class-".length()), '"'));
+                    flush(level + 2);
+                    statement(level + 1, "}");
+                }
+                constant("\"");
+                flush(level + 1);
+                statement(level, "}");
+            }
+            constant(">");
+            return true;
+        }
+
+        /** The compiled call for the value of a {@code comp:} attribute, or null when it is interpreted. */
+        private String attributeExpression(AttributeNode attribute) {
+            PreparedAttribute prepared = this.prepared.attributes().get(attribute);
+            return prepared == null || prepared.value() == null || prepared.value().message() != null
+                    ? null
+                    : expression(prepared.value().expression());
+        }
+
+        /** Emits the statements declaring {@code local}, the unescaped text of an interpolated attribute. */
+        private void interpolatedAttribute(
+                PreparedElement meta, AttributeNode attribute, int current, int index, String local, int level) {
+            Interpolation interpolation = meta.attributes().get(index).interpolation();
+            if (interpolation == null) {
+                statement(level, "String " + local + " = rt.attr(" + current + ", " + index + ", frame, ctx);");
+                return;
+            }
+            StringBuilder concatenation = new StringBuilder();
+            List<InterpolationPart> parts = interpolation.parts();
+            for (int part = 0; part < parts.size(); part++) {
+                String piece = parts.get(part) instanceof InterpolationText text
+                        ? literal(text.text())
+                        : interpolationValue((InterpolationValue) parts.get(part), current, index, part, level);
+                concatenation.append(concatenation.length() == 0 ? "" : " + ").append(piece);
+            }
+            statement(level, "String " + local + " = \"\" + " + concatenation + ";");
+        }
+
+        private static boolean inlinable(PreparedElement meta, RenderInstruction.Element element) {
+            return meta != null
+                    && (meta.switchOn() == null || switchable(element))
+                    && (meta.kind() == PreparedPrograms.ElementKind.PLAIN
+                            || meta.kind() == PreparedPrograms.ElementKind.BLOCK)
+                    && meta.raw() == null;
+        }
+
+        /** A switch is compiled when its children stay in one method, so the chosen case is a plain local. */
+        private static boolean switchable(RenderInstruction.Element element) {
+            int total = 0;
+            for (RenderInstruction child : element.children()) {
+                total += 1 + count(child);
+            }
+            return total <= CHUNK;
+        }
+
+        private static boolean isStatic(ElementNode element) {
+            for (AttributeNode attribute : element.attributes()) {
+                String name = attribute.name().toLowerCase(Locale.ROOT);
+                if (name.startsWith("comp:") ? !STRUCTURAL.contains(name) : Interpolator.hasExpression(attribute.value())) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private String staticStart(ElementNode element, PreparedElement meta) {
+            StringBuilder start = new StringBuilder();
+            try {
+                tags.writeStart(element, meta, new RenderFrame(Map.of()), RenderContext.strict(Map.of()), start);
+            } catch (IOException exception) {
+                throw new java.io.UncheckedIOException(exception);
+            }
+            return start.toString();
+        }
+
+        private static int descendants(RenderInstruction.Element element) {
+            List<RenderInstruction> all = new ArrayList<>();
+            CompiledRuntime.sites(element.children(), all);
+            return all.size();
+        }
+    }
+}

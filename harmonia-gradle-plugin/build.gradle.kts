@@ -19,6 +19,15 @@ fun Project.configureJava17() {
     }
 }
 
+// This build is included by the main build and also compiles its shared modules. Separate output
+// directories keep the two builds from producing and consuming the same files undeclared.
+if (gradle.parent != null) {
+    allprojects {
+        val project = this
+        project.layout.buildDirectory.set(project.layout.projectDirectory.dir("build/included-build"))
+    }
+}
+
 configureJava17()
 subprojects {
     plugins.withId("java") {

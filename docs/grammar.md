@@ -77,8 +77,25 @@ Only one default is allowed, and every case must be a direct child of its switch
 Ordinary children render in their original positions. Nested switches work independently.
 `comp:each` and `comp:with` establish the switch scope before `comp:if` / `comp:unless` and
 switch selection. A selected case's own condition may hide it without selecting another case.
-Switch targets must be ordinary, non-void HTML elements and cannot also use `comp:text`, `comp:utext`, or
+Switch targets must be ordinary, non-void HTML elements or `comp:block`, and cannot also use `comp:text`, `comp:utext`, or
 `comp:raw`. Static expression validation checks the selector, case expressions, and all branch bodies.
+
+## Blocks
+
+`<comp:block>` groups content without producing any element in the output. It accepts only
+`comp:each`, `comp:with`, `comp:if`, `comp:unless`, `comp:switch` and `comp:case`; any other
+attribute (parameters, `comp:text`, `comp:raw`, `comp:attr-*`, `comp:class-*`) is rejected. It is
+not a component call, and `block` is therefore not available as a component name.
+
+An if / else-if / else chain without a wrapping element:
+
+```html
+<comp:block comp:switch="${true}">
+  <p comp:case="${score > 10}">High</p>
+  <p comp:case="${score > 5}">Medium</p>
+  <p comp:case="*">Low</p>
+</comp:block>
+```
 
 ## Natural HTML and components
 

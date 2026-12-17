@@ -40,9 +40,10 @@ public final class DirectiveNormalizer {
         }
         AttributeNode selector = directive(element, "comp:switch");
         if (selector != null) {
-            if (element.name().toLowerCase(Locale.ROOT).startsWith("comp:")) {
+            String selectorTarget = element.name().toLowerCase(Locale.ROOT);
+            if (selectorTarget.startsWith("comp:") && !selectorTarget.equals("comp:block")) {
                 throw new TemplateParseException(DiagnosticCode.TEMPLATE_SYNTAX,
-                        "comp:switch must target an ordinary HTML element", selector.span());
+                        "comp:switch must target an ordinary HTML element or comp:block", selector.span());
             }
             if (element.voidElement() || directive(element, "comp:text") != null
                     || directive(element, "comp:utext") != null || directive(element, "comp:raw") != null) {

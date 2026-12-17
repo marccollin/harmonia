@@ -51,6 +51,10 @@ Parentheses group expressions. `+` is left-associative: `${1 + 2 + ' items'}` pr
 while `${'items: ' + 1 + 2}` produces `items: 12`. Numeric comparisons use numeric value, so
 `${1 == 1.0}` is true. Other equality uses object equality without converting numbers to strings.
 
+In text, a `<` that cannot start markup (not followed by a letter, `/`, `!` or `?`) is plain text, and
+the content of a `${...}` or `#{...}` is never scanned for markup, so `<p>${a<b}</p>` works. An
+unclosed `${` is scanned as ordinary text.
+
 Truthiness treats `null`, `false`, empty strings, and empty collections, maps, or arrays as false;
 other values are true. Elvis (`left ?: fallback`) checks only whether `left` is `null`: for example,
 `${false ?: 'fallback'}` evaluates to `false`. The conditional expression checks truthiness and
@@ -72,6 +76,30 @@ Directives use the `comp:` prefix and are written on ordinary HTML elements.
 | `comp:class-NAME` | Add the named class when the expression is true |
 | `comp:switch` / `comp:case` | Render the first matching direct child case |
 | `comp:raw` | Preserve the element's subtree without Harmonia processing |
+| `<comp:block>` | Element that renders only its content, with no tag; accepts `each`, `with`, `if`, `unless`, `switch`, `case` |
+
+### Order of directives on one element
+
+When one element carries several directives, they apply in a fixed order, whatever the order of the
+attributes in the HTML:
+
+1. `comp:each`: runs first and defines the loop variables, once per iteration.
+2. `comp:with`: runs for each iteration and can use the loop variables.
+3. `comp:if` / `comp:unless`: run last and can use the loop and `comp:with` variables.
+4. The content: `comp:text`, `comp:utext`, attributes, children, or the switch selection.
+
+So `comp:each` cannot use a variable defined by `comp:with` on the same element. To define a variable
+before a loop, put `comp:with` on a parent element or on a `<comp:block>`:
+
+```html
+<comp:block comp:with="orders=${store.orders}">
+  <li comp:each="o : ${orders}" comp:with="n=${o.number}" comp:if="${n != null}">${n}</li>
+</comp:block>
+```
+
+The bindings of one `comp:with` are evaluated from left to right, and each one sees the ones before it, so
+`comp:with="a=${x}, b=${a}"` gives `b` the value of `x`, not the outer `a`. When a name is repeated, the
+last binding wins. The static type checks follow the same order.
 
 Example of local bindings and conditional attributes:
 
@@ -103,6 +131,10 @@ Switch cases are direct children; string values are quoted, and `*` is the defau
   <p comp:case="*">Unknown status</p>
 </section>
 ```
+
+`<comp:block comp:switch="${true}">` gives an if / else-if / else chain without a wrapping element;
+see the grammar for details. `comp:if` and `comp:unless` on one element are combined with AND, and
+repeating the same directive on an element is an error.
 
 The selector runs once. Cases use expression equality, render in first-match order, and do not
 fall through. At most one default case is allowed. Directives execute in this order:

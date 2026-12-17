@@ -6,11 +6,15 @@ import java.util.Objects;
 
 /** Holds the root model and nested local scopes for one rendering invocation. */
 public final class RenderFrame {
-    private Layer[] layers = new Layer[8];
+    private static final Layer[] NO_LAYERS = new Layer[0];
+
+    private Layer[] layers = NO_LAYERS;
     private int size;
+    private Map<String, Object> base;
+    private Map<String, Object> overlay;
 
     public RenderFrame(Map<String, Object> variables) {
-        pushLayer(new MapLayer(java.util.Collections.unmodifiableMap(new LinkedHashMap<>(variables))));
+        base = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(variables));
     }
 
     private RenderFrame() {}
@@ -18,17 +22,32 @@ public final class RenderFrame {
     /** Stacks {@code overlay} over {@code base} without copying; neither map may be modified afterwards. */
     static RenderFrame layered(Map<String, Object> base, Map<String, Object> overlay) {
         RenderFrame frame = new RenderFrame();
-        frame.pushLayer(new MapLayer(base));
+        frame.base = base;
         if (!overlay.isEmpty() && overlay != base) {
-            frame.pushLayer(new MapLayer(overlay));
+            frame.overlay = overlay;
         }
         return frame;
     }
 
     public Lookup find(String name) {
-        LookupState state = new LookupState();
-        find(name, state);
-        return new Lookup(state.found, state.value);
+        Object value = get(name, ABSENT);
+        return new Lookup(value != ABSENT, value == ABSENT ? null : value);
+    }
+
+    private static final Object ABSENT = new Object();
+
+    /** Returns the value bound to {@code name}, or {@code absent} when no layer defines it; never allocates. */
+    public Object get(String name, Object absent) {
+        for (int index = size - 1; index >= 0; index--) {
+            Object value = layers[index].get(name, ABSENT);
+            if (value != ABSENT) return value;
+        }
+        if (overlay != null) {
+            Object value = overlay.get(name);
+            if (value != null || overlay.containsKey(name)) return value;
+        }
+        Object value = base.get(name);
+        return value != null || base.containsKey(name) ? value : absent;
     }
 
     public void find(String name, LookupState result) {
@@ -39,6 +58,20 @@ public final class RenderFrame {
                 return;
             }
         }
+        if (overlay != null && lookup(overlay, name, result)) {
+            return;
+        }
+        lookup(base, name, result);
+    }
+
+    private static boolean lookup(Map<String, Object> values, String name, LookupState result) {
+        Object value = values.get(name);
+        if (value != null || values.containsKey(name)) {
+            result.found = true;
+            result.value = value;
+            return true;
+        }
+        return false;
     }
 
     public Scope push(Map<String, ?> values) {
@@ -47,6 +80,19 @@ public final class RenderFrame {
         values.forEach((key, value) -> copy.put(Objects.requireNonNull(key, "name"), value));
         pushLayer(new MapLayer(java.util.Collections.unmodifiableMap(copy)));
         return this::pop;
+    }
+
+    /** Pushes a map this frame takes ownership of, which must not be modified afterwards. */
+    Scope pushOwned(Map<String, Object> values) {
+        pushLayer(new MapLayer(values));
+        return this::pop;
+    }
+
+    /** Pushes one layer for the bindings of a {@code comp:with}; each becomes visible once {@code set}. */
+    WithScope pushWith(String[] names) {
+        WithLayer layer = new WithLayer(names);
+        pushLayer(layer);
+        return new WithScope(layer);
     }
 
     public IterationScope pushIteration(String itemName, String stateName) {
@@ -58,9 +104,20 @@ public final class RenderFrame {
 
     private void pushLayer(Layer layer) {
         if (size == layers.length) {
-            layers = java.util.Arrays.copyOf(layers, size * 2);
+            layers = java.util.Arrays.copyOf(layers, Math.max(4, size * 2));
         }
         layers[size++] = layer;
+    }
+
+    int mark() {
+        return size;
+    }
+
+    /** Drops every layer pushed since {@code mark}. */
+    void release(int mark) {
+        while (size > mark) {
+            layers[--size] = null;
+        }
     }
 
     private void pop() {
@@ -70,9 +127,17 @@ public final class RenderFrame {
     private interface Layer {
         /** Fills {@code result} and returns true when this layer defines {@code name}. */
         boolean lookup(String name, LookupState result);
+
+        Object get(String name, Object absent);
     }
 
     private record MapLayer(Map<String, Object> values) implements Layer {
+        @Override
+        public Object get(String name, Object absent) {
+            Object value = values.get(name);
+            return value != null || values.containsKey(name) ? value : absent;
+        }
+
         @Override
         public boolean lookup(String name, LookupState result) {
             Object value = values.get(name);
@@ -85,6 +150,56 @@ public final class RenderFrame {
         }
     }
 
+    private static final class WithLayer implements Layer {
+        private final String[] names;
+        private final Object[] values;
+        private int count;
+
+        WithLayer(String[] names) {
+            this.names = names;
+            this.values = new Object[names.length];
+        }
+
+        @Override
+        public Object get(String name, Object absent) {
+            for (int index = count - 1; index >= 0; index--) {
+                if (names[index].equals(name)) return values[index];
+            }
+            return absent;
+        }
+
+        @Override
+        public boolean lookup(String name, LookupState result) {
+            for (int index = count - 1; index >= 0; index--) {
+                if (names[index].equals(name)) {
+                    result.found = true;
+                    result.value = values[index];
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    public final class WithScope implements Scope {
+        private final WithLayer layer;
+
+        private WithScope(WithLayer layer) {
+            this.layer = layer;
+        }
+
+        /** Binds the {@code index}-th name; the bindings before it are already visible. */
+        public void set(int index, Object value) {
+            layer.values[index] = value;
+            layer.count = index + 1;
+        }
+
+        @Override
+        public void close() {
+            pop();
+        }
+    }
+
     private static final class IterationLayer implements Layer {
         private final String itemName;
         private final String stateName;
@@ -94,6 +209,12 @@ public final class RenderFrame {
         IterationLayer(String itemName, String stateName) {
             this.itemName = itemName;
             this.stateName = stateName;
+        }
+
+        @Override
+        public Object get(String name, Object absent) {
+            if (name.equals(stateName)) return state;
+            return name.equals(itemName) ? item : absent;
         }
 
         @Override

@@ -138,7 +138,6 @@ public final class TemplateTypeValidator {
 
         AttributeNode with = directives.get("comp:with");
         if (with != null) {
-            Map<String, TypeRef> locals = new LinkedHashMap<>();
             for (Binding binding : bindings(with)) {
                 TypeResult value = validateExpression(
                         binding.expression(),
@@ -150,14 +149,13 @@ public final class TemplateTypeValidator {
                         scope,
                         owner,
                         accumulator);
-                locals.put(
+                scope = scope.child(Map.of(
                         binding.name(),
                         value.state() == TypeResult.State.VALID
                                 ? value.type().orElseThrow()
                                 : new TypeRef.Dynamic(
-                                        value.dynamicReason().orElse(DynamicReason.DYNAMIC_INPUT).name()));
+                                        value.dynamicReason().orElse(DynamicReason.DYNAMIC_INPUT).name())));
             }
-            scope = scope.child(locals);
         }
 
         for (Map.Entry<String, AttributeNode> directive : directives.entrySet()) {
@@ -396,6 +394,7 @@ public final class TemplateTypeValidator {
         String name = element.name();
         if (!name.regionMatches(true, 0, "comp:", 0, 5)
                 || name.equalsIgnoreCase("comp:slot")
+                || name.equalsIgnoreCase("comp:block")
                 || name.equalsIgnoreCase("comp:fill")) {
             return Optional.empty();
         }
@@ -424,32 +423,30 @@ public final class TemplateTypeValidator {
 
     private static List<Binding> bindings(AttributeNode attribute) {
         List<Binding> result = new ArrayList<>();
-        int start = 0;
-        for (int cursor = 0; cursor <= attribute.value().length(); cursor++) {
-            if (cursor == attribute.value().length() || attribute.value().charAt(cursor) == ',') {
-                String binding = attribute.value().substring(start, cursor);
-                int equals = binding.indexOf('=');
-                if (equals < 0) {
-                    throw new IllegalArgumentException("comp:with bindings require name=expression");
-                }
-                String name = binding.substring(0, equals).trim();
-                int expressionStart = start + equals + 1;
-                while (expressionStart < cursor
-                        && Character.isWhitespace(attribute.value().charAt(expressionStart))) {
-                    expressionStart++;
-                }
-                int expressionEnd = cursor;
-                while (expressionEnd > expressionStart
-                        && Character.isWhitespace(attribute.value().charAt(expressionEnd - 1))) {
-                    expressionEnd--;
-                }
-                result.add(new Binding(
-                        name,
-                        attribute.value().substring(expressionStart, expressionEnd),
-                        expressionStart,
-                        expressionEnd));
-                start = cursor + 1;
+        for (int[] range : dev.harmonia.core.parser.WithBindingSplitter.ranges(attribute.value())) {
+            int start = range[0];
+            int cursor = range[1];
+            String binding = attribute.value().substring(start, cursor);
+            int equals = binding.indexOf('=');
+            if (equals < 0) {
+                throw new IllegalArgumentException("comp:with bindings require name=expression");
             }
+            String name = binding.substring(0, equals).trim();
+            int expressionStart = start + equals + 1;
+            while (expressionStart < cursor
+                    && Character.isWhitespace(attribute.value().charAt(expressionStart))) {
+                expressionStart++;
+            }
+            int expressionEnd = cursor;
+            while (expressionEnd > expressionStart
+                    && Character.isWhitespace(attribute.value().charAt(expressionEnd - 1))) {
+                expressionEnd--;
+            }
+            result.add(new Binding(
+                    name,
+                    attribute.value().substring(expressionStart, expressionEnd),
+                    expressionStart,
+                    expressionEnd));
         }
         return List.copyOf(result);
     }
@@ -530,8 +527,7 @@ public final class TemplateTypeValidator {
     }
 
     private static boolean isCompleteValue(String value) {
-        return (value.startsWith("${") || value.startsWith("@{") || value.startsWith("#{"))
-                && value.endsWith("}");
+        return dev.harmonia.core.render.Interpolator.isSingleExpression(value);
     }
 
     private static final class Accumulator {

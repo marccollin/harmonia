@@ -5,6 +5,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Compiled mode: the Gradle and Maven plugins generate a Java renderer per template at build time.
+  Templates whose renderer would be too large are interpreted instead (a log message is emitted for
+  oversized `comp:switch` elements). See `docs/compiled-templates.md`.
+- `comp:block`: an element that renders only its content, without its own tags (interpreted and compiled).
+- `comp:each`, `comp:with`, `comp:if` and `comp:unless` can be applied on component calls.
+- Component parameters can mix text and expressions (`title="Hello ${name}"`).
+- HTTP benchmark comparing compiled and interpreted modes, and a performance test.
+- Parser tests: edge cases and seeded fuzzing of the HTML template parser.
+
+### Changed
+- **Behaviour change:** `comp:with` bindings are evaluated sequentially, like Thymeleaf: each binding
+  sees the previous ones (`comp:with="a=${x}, b=${a}"`). Previously all bindings were evaluated against
+  the outer scope. When a name is repeated, the last one wins.
+- `comp:with` is split on commas outside brackets and strings, and uses a single frame layer per element.
+- A `<` that cannot start markup (not followed by a letter, `/`, `!` or `?`) is plain text, and `${...}` /
+  `#{...}` in text are skipped when looking for the next tag, so `${a < b}` works in text.
+- Rendering: fewer allocations (variable lookup, component calls, escaping written directly, presized buffers).
+- Build: Gradle 9.9.4.
+- Maven: stale compiled renderers are removed before generation.
+
 ## [0.4.0] - 2026-12-15
 
 ### Changed

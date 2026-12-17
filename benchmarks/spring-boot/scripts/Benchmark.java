@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit;
  * <p>Usage: {@code java benchmarks/spring-boot/scripts/Benchmark.java [options]} (see {@code --help}).
  */
 public final class Benchmark {
-    private static final List<String> ALL_ENGINES = List.of("harmonia", "harmonia-writer", "thymeleaf", "jte", "thim");
+    private static final List<String> ALL_ENGINES = List.of("harmonia", "harmonia-interpreted", "harmonia-writer", "thymeleaf", "jte", "thim");
     private static final String MARKER = "BENCHMARK_JSON ";
 
     private String url = "http://127.0.0.1:8080";
@@ -37,7 +37,7 @@ public final class Benchmark {
     private int connections = 32;
     private String label = "";
     private Path output;
-    private List<String> engines = List.of("harmonia", "thymeleaf", "jte");
+    private List<String> engines = List.of("harmonia", "harmonia-interpreted", "thymeleaf", "jte");
     private boolean memory = true;
     private double memoryInterval = 0.5;
 
@@ -86,7 +86,7 @@ public final class Benchmark {
                               --connections N        wrk connections (default 32)
                               --label TEXT           JDK, JVM flags, hardware, or revision notes
                               --output DIR           result directory (default build/benchmark-results/<UTC>)
-                              --engines E [E ...]    harmonia harmonia-writer thymeleaf jte thim (thim needs -PwithThim=true)
+                              --engines E [E ...]    harmonia harmonia-interpreted harmonia-writer thymeleaf jte thim (thim needs -PwithThim=true)
                               --memory | --no-memory collect server memory and allocations (default on)
                               --memory-interval S    seconds between memory samples (default 0.5)""");
                     System.exit(0);

@@ -1,6 +1,7 @@
 package dev.harmonia.core.render;
 
 import dev.harmonia.api.render.RenderingException;
+import dev.harmonia.core.ast.expression.Expression;
 import dev.harmonia.core.ast.template.AttributeNode;
 import dev.harmonia.core.ast.template.ElementNode;
 import dev.harmonia.core.parser.expression.ExpressionParser;
@@ -78,7 +79,11 @@ final class RenderPreparation {
         String name = element.name();
         ElementKind kind = name.equalsIgnoreCase("comp:slot")
                 ? ElementKind.SLOT
-                : name.startsWith("comp:") && !name.equalsIgnoreCase("comp:fill") ? ElementKind.CALL : ElementKind.PLAIN;
+                : name.equalsIgnoreCase("comp:block")
+                        ? ElementKind.BLOCK
+                        : name.startsWith("comp:") && !name.equalsIgnoreCase("comp:fill")
+                                ? ElementKind.CALL
+                                : ElementKind.PLAIN;
         return new PreparedElement(
                 directives, attributes, each, simpleAttributes, kind, values.get("comp:each"), values.get("comp:with"),
                 values.get("comp:if"), values.get("comp:unless"), values.get("comp:raw"), values.get("comp:text"),
@@ -115,7 +120,7 @@ final class RenderPreparation {
                     Interpolation interpolation = Interpolator.hasExpression(attribute.value())
                             ? compileInterpolation(attribute.value(), attribute.valueSpan())
                             : null;
-                    PreparedValue value = Interpolator.isExpression(attribute.value())
+                    PreparedValue value = Interpolator.isSingleExpression(attribute.value())
                             ? compileValue(attribute.value(), attribute.valueSpan())
                             : null;
                     PreparedAttribute preparedAttribute = new PreparedAttribute(
@@ -195,6 +200,20 @@ final class RenderPreparation {
             return new PreparedValue(source, span, null, new PreparedMessage(parsed.key(), List.copyOf(arguments)));
         }
         return new PreparedValue(source, span, expressions.parse(source, span), null);
+    }
+
+    /** The bindings of a {@code comp:with}; an expression is null when its source is a message. */
+    WithSpec with(AttributeNode attribute) {
+        ValueResolver.WithBindings parsed = ValueResolver.parseBindings(attribute.value());
+        Expression[] parsedExpressions = new Expression[parsed.names().length];
+        for (int index = 0; index < parsedExpressions.length; index++) {
+            String source = parsed.expressions()[index];
+            parsedExpressions[index] = source.startsWith("#{") ? null : expressions.parse(source, attribute.span());
+        }
+        return new WithSpec(parsed.names(), parsed.expressions(), parsedExpressions);
+    }
+
+    record WithSpec(String[] names, String[] sources, Expression[] expressions) {
     }
 
     EachSpec each(AttributeNode attribute, boolean prepareExpression) {

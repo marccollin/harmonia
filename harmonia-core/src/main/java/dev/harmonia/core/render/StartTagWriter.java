@@ -95,7 +95,9 @@ final class StartTagWriter {
                 RenderedAttribute attribute = attributes.values[i];
                 output.append(" ").append(attribute.name);
                 if (attribute.quote != 0) {
-                    output.append("=\"").append(Escapers.attribute(attribute.value, '"')).append("\"");
+                    output.append("=\"");
+                    Escapers.appendAttribute(output, attribute.value, '"');
+                    output.append("\"");
                 }
             }
         }
@@ -137,15 +139,18 @@ final class StartTagWriter {
                 if (attribute.value().trim().startsWith("@{")) {
                     rendered = Escapers.url(rendered);
                 }
-                output.append(" ").append(metadata.dynamicName())
-                        .append("=\"").append(Escapers.attribute(rendered, '"')).append("\"");
+                output.append(" ").append(metadata.dynamicName()).append("=\"");
+                Escapers.appendAttribute(output, rendered, '"');
+                output.append("\"");
             } else if (!metadata.name().startsWith("comp:")) {
                 String rendered = interpolator.interpolate(
                         attribute.value(), attribute.span(), frame, context, true, false,
                         prepared.attributes().get(index).interpolation());
                 output.append(" ").append(attribute.name());
                 if (attribute.quote() != 0) {
-                    output.append("=\"").append(Escapers.attribute(rendered, '"')).append("\"");
+                    output.append("=\"");
+                    Escapers.appendAttribute(output, rendered, '"');
+                    output.append("\"");
                 }
             }
         }

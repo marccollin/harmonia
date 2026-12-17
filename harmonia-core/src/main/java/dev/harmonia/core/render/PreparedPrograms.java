@@ -22,7 +22,7 @@ record PreparedPrograms(
             Interpolation interpolation, PreparedValue value) {
     }
 
-    enum ElementKind { PLAIN, SLOT, CALL }
+    enum ElementKind { PLAIN, SLOT, BLOCK, CALL }
 
     /** A {@code comp:} directive with its pre-parsed value, or {@code null} when not prepared. */
     record PreparedDirective(AttributeNode attribute, PreparedValue value) {

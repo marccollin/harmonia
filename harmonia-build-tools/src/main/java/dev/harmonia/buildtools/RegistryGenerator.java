@@ -160,6 +160,7 @@ public final class RegistryGenerator {
                 ? "type -> java.util.Optional.empty()"
                 : "new " + snapshot.accessorRegistry() + "()";
         RegistrySourceGenerator generator = new RegistrySourceGenerator();
+        List<String> compiledClasses = writeCompiledTemplates(stem, packageName, templates);
         writeJava(moduleClass, generator.moduleSource(
                 request.moduleId(),
                 moduleClass,
@@ -168,6 +169,7 @@ public final class RegistryGenerator {
                 accessors,
                 snapshot.staticTypes(),
                 snapshot.entryPoints(),
+                compiledClasses,
                 version.major(),
                 version.minor()));
         List<String> registries = new ArrayList<>();
@@ -212,6 +214,7 @@ public final class RegistryGenerator {
             if (node instanceof dev.harmonia.core.ast.template.ElementNode element) {
                 if (element.name().regionMatches(true, 0, "comp:", 0, 5)
                         && !element.name().equalsIgnoreCase("comp:slot")
+                        && !element.name().equalsIgnoreCase("comp:block")
                         && !element.name().equalsIgnoreCase("comp:fill")) {
                     result.add(element.name().substring(5));
                 }
@@ -219,6 +222,74 @@ public final class RegistryGenerator {
             }
         }
         return result.stream().distinct().sorted().toList();
+    }
+
+    private List<String> writeCompiledTemplates(
+            String stem, String packageName, List<dev.harmonia.core.ast.template.Template> templates)
+            throws IOException {
+        dev.harmonia.core.render.program.RenderProgramCompiler compiler =
+                new dev.harmonia.core.render.program.RenderProgramCompiler(
+                        new dev.harmonia.core.parser.expression.ExpressionParser());
+        dev.harmonia.core.render.CompiledProgramGenerator generator =
+                new dev.harmonia.core.render.CompiledProgramGenerator();
+        List<dev.harmonia.core.ast.template.Template> ordered = templates.stream()
+                .sorted(java.util.Comparator.comparing(template -> template.resource().logicalPath()))
+                .toList();
+        List<String> classes = new ArrayList<>();
+        for (int index = 0; index < ordered.size(); index++) {
+            String simpleName = "Harmonia" + stem + "Compiled" + index;
+            String logicalPath = ordered.get(index).resource().logicalPath();
+            String source = generator.generate(compiler.compile(ordered.get(index)), packageName, simpleName);
+            String problem = fitsInAClass(source, packageName, simpleName);
+            if (problem != null) {
+                info.accept("Harmonia: " + logicalPath + " is too large to compile (" + problem
+                        + "); it will be interpreted at runtime");
+                continue;
+            }
+            writeJava(packageName + "." + simpleName, source);
+            classes.add(packageName + "." + simpleName);
+        }
+        return classes;
+    }
+
+    /** Above this many lines a renderer may exceed the JVM limit of 64 KiB of bytecode per method. */
+    private static final int TRIAL_COMPILE_LINES = 3000;
+
+    /** Returns null when the generated source compiles, otherwise a short reason. */
+    static String fitsInAClass(String source, String packageName, String simpleName) throws IOException {
+        if (source.lines().count() < TRIAL_COMPILE_LINES) {
+            return null;
+        }
+        javax.tools.JavaCompiler compiler = javax.tools.ToolProvider.getSystemJavaCompiler();
+        if (compiler == null) {
+            return null;
+        }
+        Path directory = Files.createTempDirectory("harmonia-trial");
+        try {
+            Path file = directory.resolve(simpleName + ".java");
+            Files.writeString(file, source);
+            String classpath = codeSource(dev.harmonia.core.render.CompiledRuntime.class)
+                    + java.io.File.pathSeparator + codeSource(dev.harmonia.api.registry.CompiledTemplate.class);
+            java.io.ByteArrayOutputStream errors = new java.io.ByteArrayOutputStream();
+            int status = compiler.run(null, null, errors, "-proc:none", "-classpath", classpath,
+                    "-d", directory.toString(), file.toString());
+            if (status == 0) {
+                return null;
+            }
+            return errors.toString().contains("code too large") ? "code too large" : "compilation failed";
+        } finally {
+            try (java.util.stream.Stream<Path> walk = Files.walk(directory)) {
+                walk.sorted(java.util.Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
+            }
+        }
+    }
+
+    private static String codeSource(Class<?> type) {
+        try {
+            return Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI()).toString();
+        } catch (java.net.URISyntaxException exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 
     private void writeJava(String className, String source) throws IOException {

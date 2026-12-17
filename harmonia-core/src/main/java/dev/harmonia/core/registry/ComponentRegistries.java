@@ -5,6 +5,7 @@ import dev.harmonia.api.access.ModelAccessorRegistry;
 import dev.harmonia.api.access.StaticTypeContract;
 import dev.harmonia.api.access.StaticTypeRegistry;
 import dev.harmonia.api.registry.ComponentContract;
+import dev.harmonia.api.registry.CompiledTemplate;
 import dev.harmonia.api.registry.ComponentRegistry;
 import dev.harmonia.api.registry.RegistryVersion;
 import dev.harmonia.api.registry.TemplateEntryPointContract;
@@ -42,7 +43,9 @@ public final class ComponentRegistries {
         LinkedHashSet<String> resources = new LinkedHashSet<>();
         Map<String, StaticTypeContract> staticTypes = new java.util.TreeMap<>();
         Map<String, TemplateEntryPointContract> entryPoints = new java.util.TreeMap<>();
+        List<CompiledTemplate> compiledTemplates = new ArrayList<>();
         for (ComponentRegistry registry : orderedRegistries) {
+            compiledTemplates.addAll(registry.compiledTemplates());
             for (ComponentContract component : registry.components().stream()
                     .sorted(Comparator.comparing(ComponentContract::name))
                     .toList()) {
@@ -79,7 +82,8 @@ public final class ComponentRegistries {
                 accessors,
                 resources.stream().sorted().toList(),
                 StaticTypeRegistry.of(List.copyOf(staticTypes.values())),
-                List.copyOf(entryPoints.values()));
+                List.copyOf(entryPoints.values()),
+                compiledTemplates);
     }
 
     private static void validateRegistries(
@@ -119,13 +123,15 @@ public final class ComponentRegistries {
             ModelAccessorRegistry accessors,
             List<String> templateResources,
             StaticTypeRegistry staticTypes,
-            List<TemplateEntryPointContract> templateEntryPoints)
+            List<TemplateEntryPointContract> templateEntryPoints,
+            List<CompiledTemplate> compiledTemplates)
             implements ComponentRegistry {
 
         private ImmutableComponentRegistry {
             components = List.copyOf(components);
             templateResources = List.copyOf(templateResources);
             templateEntryPoints = List.copyOf(templateEntryPoints);
+            compiledTemplates = List.copyOf(compiledTemplates);
         }
     }
 

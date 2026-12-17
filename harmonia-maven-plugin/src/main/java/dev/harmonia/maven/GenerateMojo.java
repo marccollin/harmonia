@@ -108,6 +108,7 @@ public class GenerateMojo extends AbstractMojo {
             delete(resources);
             // A provider left by a previous run would be discovered as a dependency registry.
             Files.deleteIfExists(classes.resolve(PROVIDER_SERVICE));
+            deleteCompiledRenderers(classes);
             Files.createDirectories(sources);
             Files.createDirectories(resources);
 
@@ -223,6 +224,20 @@ public class GenerateMojo extends AbstractMojo {
                 Path target = to.resolve(from.relativize(source).toString());
                 Files.createDirectories(target.getParent());
                 Files.copy(source, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+        }
+    }
+
+    /** Renderer classes of removed or renamed templates would otherwise linger in the output directory. */
+    private static void deleteCompiledRenderers(Path classes) throws IOException {
+        Path generated = classes.resolve(RegistryGenerator.GENERATED_PACKAGE.replace('.', '/'));
+        if (!Files.isDirectory(generated)) {
+            return;
+        }
+        try (Stream<Path> files = Files.list(generated)) {
+            for (Path file : files.filter(path -> path.getFileName().toString()
+                    .matches("Harmonia.*Compiled\\d+(\\$.*)?\\.class")).toList()) {
+                Files.delete(file);
             }
         }
     }

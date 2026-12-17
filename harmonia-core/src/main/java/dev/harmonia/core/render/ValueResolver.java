@@ -14,7 +14,6 @@ import dev.harmonia.core.render.PreparedPrograms.PreparedMessageArgument;
 import dev.harmonia.core.render.PreparedPrograms.PreparedValue;
 import dev.harmonia.core.source.SourceSpan;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -28,6 +27,10 @@ final class ValueResolver {
     ValueResolver(ExpressionEvaluator evaluator, ExpressionParser expressions) {
         this.evaluator = evaluator;
         this.expressions = expressions;
+    }
+
+    ExpressionEvaluator evaluator() {
+        return evaluator;
     }
 
     PreparedPrograms prepared() {
@@ -114,15 +117,57 @@ final class ValueResolver {
         };
     }
 
-    Map<String, Object> bindings(AttributeNode attribute, RenderFrame frame, RenderContext context) {
-        Map<String, Object> values = new LinkedHashMap<>();
-        for (String binding : attribute.value().split(",")) {
-            String[] split = binding.split("=", 2);
-            if (split.length != 2 || !split[0].trim().matches("[A-Za-z_][A-Za-z0-9_]*")) {
+    record WithBindings(String[] names, String[] expressions) {}
+
+    private static final Map<String, WithBindings> WITH_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+
+    static WithBindings parseBindings(String text) {
+        List<int[]> ranges = dev.harmonia.core.parser.WithBindingSplitter.ranges(text);
+        String[] names = new String[ranges.size()];
+        String[] expressions = new String[ranges.size()];
+        for (int index = 0; index < names.length; index++) {
+            String[] split = text.substring(ranges.get(index)[0], ranges.get(index)[1]).split("=", 2);
+            if (split.length != 2 || !isIdentifier(split[0].trim())) {
                 throw new RenderingException("Invalid comp:with binding");
             }
-            values.put(split[0].trim(), value(split[1].trim(), attribute.span(), frame, context));
+            names[index] = split[0].trim();
+            expressions[index] = split[1].trim();
         }
-        return values;
+        return new WithBindings(names, expressions);
+    }
+
+    private static boolean isIdentifier(String name) {
+        if (name.isEmpty() || !(Character.isLetter(name.charAt(0)) && name.charAt(0) < 128 || name.charAt(0) == '_')) {
+            return false;
+        }
+        for (int index = 1; index < name.length(); index++) {
+            char c = name.charAt(index);
+            if (!(c < 128 && Character.isLetterOrDigit(c)) && c != '_') return false;
+        }
+        return true;
+    }
+
+    /**
+     * Evaluates the bindings of a {@code comp:with} from left to right, each one visible to the next, and returns
+     * the frame mark to {@link RenderFrame#release release} once the element is done.
+     */
+    int pushBindings(AttributeNode attribute, RenderFrame frame, RenderContext context) {
+        String text = attribute.value();
+        WithBindings parsed = WITH_CACHE.get(text);
+        if (parsed == null) {
+            parsed = parseBindings(text);
+            WITH_CACHE.put(text, parsed);
+        }
+        int mark = frame.mark();
+        RenderFrame.WithScope scope = frame.pushWith(parsed.names());
+        try {
+            for (int index = 0; index < parsed.names().length; index++) {
+                scope.set(index, value(parsed.expressions()[index], attribute.span(), frame, context));
+            }
+        } catch (RuntimeException failure) {
+            frame.release(mark);
+            throw failure;
+        }
+        return mark;
     }
 }

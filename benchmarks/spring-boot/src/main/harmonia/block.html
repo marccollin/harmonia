@@ -1,0 +1,7 @@
+<!DOCTYPE html>
+<html lang="en">
+<body>
+<comp:block comp:each="order, st : ${orders}"><comp:block comp:switch="${true}"><b comp:case="${order.delayed}">late ${st.count}</b><i comp:case="${st.count > 1}">next ${st.count}</i><u comp:case="*">first ${st.count}</u></comp:block>;</comp:block>
+<comp:block comp:if="${false}">hidden</comp:block>
+<comp:block comp:with="v=${'with'}">${v}</comp:block>
+</body></html>

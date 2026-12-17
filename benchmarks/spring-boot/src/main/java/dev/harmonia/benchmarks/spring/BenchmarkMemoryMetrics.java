@@ -30,7 +30,7 @@ public class BenchmarkMemoryMetrics {
     }
 
     public synchronized Snapshot start(String engine) {
-        if (!Set.of("harmonia", "thymeleaf", "jte", "thim").contains(engine)) {
+        if (!Set.of("harmonia", "harmonia-interpreted", "harmonia-writer", "thymeleaf", "jte", "thim").contains(engine)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown engine");
         }
         if (session != null) {

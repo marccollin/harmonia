@@ -7,6 +7,7 @@ import dev.harmonia.core.ast.template.AttributeNode;
 import dev.harmonia.core.ast.template.ElementNode;
 import dev.harmonia.core.expression.ExpressionEvaluator;
 import dev.harmonia.core.parser.expression.ExpressionParser;
+import dev.harmonia.core.render.PreparedPrograms.Interpolation;
 import dev.harmonia.core.render.PreparedPrograms.EachSpec;
 import dev.harmonia.core.render.PreparedPrograms.ElementKind;
 import dev.harmonia.core.render.PreparedPrograms.PreparedDirective;
@@ -30,6 +31,15 @@ public final class RenderProgramExecutor {
     private final Interpolator interpolator;
     private final StartTagWriter tags;
     private volatile ComponentRenderer componentRenderer;
+    private volatile Map<RenderProgram, BoundProgram> compiled = Map.of();
+
+    private record BoundProgram(CompiledProgram program, CompiledRuntime runtime) {
+    }
+
+    private record BoundFragment(CompiledProgram program, CompiledRuntime runtime, int index, int length) {
+    }
+
+    private volatile Map<RenderInstruction, BoundFragment> fragments = Map.of();
 
     public RenderProgramExecutor(ExpressionEvaluator evaluator) {
         this(evaluator, new ExpressionParser());
@@ -54,6 +64,38 @@ public final class RenderProgramExecutor {
         resolver.publish(preparation.prepare(programs));
     }
 
+    /**
+     * Routes programs to their generated renderer. A renderer is used only when it was generated from
+     * the exact source and instruction layout of the program; any other program stays interpreted.
+     */
+    public int bind(Map<String, RenderProgram> programs, Iterable<? extends dev.harmonia.api.registry.CompiledTemplate> templates) {
+        Map<RenderProgram, BoundProgram> bound = new java.util.IdentityHashMap<>();
+        Map<RenderInstruction, BoundFragment> boundFragments = new java.util.IdentityHashMap<>();
+        for (dev.harmonia.api.registry.CompiledTemplate template : templates) {
+            RenderProgram program = programs.get(template.templatePath());
+            if (program == null || !(template instanceof CompiledProgram generated)
+                    || !template.sourceDigest().equals(program.template().resource().sha256())) {
+                continue;
+            }
+            CompiledRuntime runtime = new CompiledRuntime(
+                    this, resolver, preparation, interpolator, tags, program.instructions());
+            if (runtime.siteCount() == generated.siteCount()) {
+                bound.put(program, new BoundProgram(generated, runtime));
+                for (int index = 0; index < generated.fragmentCount(); index++) {
+                    boundFragments.put(runtime.site(generated.fragmentSite(index)),
+                            new BoundFragment(generated, runtime, index, generated.fragmentLength(index)));
+                }
+            }
+        }
+        fragments = boundFragments;
+        compiled = bound;
+        return bound.size();
+    }
+
+    String interpolate(AttributeNode attribute, Interpolation prepared, RenderFrame frame, RenderContext context) {
+        return interpolator.interpolate(attribute.value(), attribute.span(), frame, context, true, false, prepared);
+    }
+
     Object value(AttributeNode attribute, RenderFrame frame, RenderContext context) {
         return resolver.value(attribute, frame, context);
     }
@@ -66,8 +108,36 @@ public final class RenderProgramExecutor {
             RenderProgram program, RenderContext context, Appendable output, Map<String, Object> variables,
             Map<String, SlotContent> slots)
             throws IOException {
-        renderInstructions(
-                program.instructions(), RenderFrame.layered(context.variables(), variables), context, output, slots);
+        RenderFrame frame = RenderFrame.layered(context.variables(), variables);
+        BoundProgram bound = compiled.get(program);
+        if (bound != null) {
+            bound.program().run(bound.runtime(), frame, context, output, slots);
+            return;
+        }
+        renderInstructions(program.instructions(), frame, context, output, slots);
+    }
+
+    /** Renders the content of a slot, using its generated fragment when the list is one the generator knew. */
+    void renderSlotContent(
+            List<RenderInstruction> instructions, RenderFrame frame, RenderContext context, Appendable output,
+            Map<String, SlotContent> slots)
+            throws IOException {
+        if (!instructions.isEmpty()) {
+            BoundFragment fragment = fragments.get(instructions.get(0));
+            if (fragment != null && fragment.length() == instructions.size()) {
+                fragment.program().runFragment(fragment.index(), fragment.runtime(), frame, context, output, slots);
+                return;
+            }
+        }
+        renderInstructions(instructions, frame, context, output, slots);
+    }
+
+    void renderCall(
+            RenderInstruction.Element call, PreparedElement meta, RenderFrame frame, RenderContext context,
+            Appendable output, Map<String, SlotContent> slots, Object[] parameters)
+            throws IOException {
+        if (componentRenderer == null) throw new RenderingException("Component rendering is unavailable");
+        componentRenderer.renderCall(call, meta, frame, context, output, slots, parameters);
     }
 
     void renderInstructions(
@@ -98,14 +168,24 @@ public final class RenderProgramExecutor {
                     SlotContent supplied = slots.get(name);
                     if (supplied == null) renderInstructions(compiledElement.children(), frame, context, output, slots);
                     else supplied.render(output);
-                } else if (meta.kind() == ElementKind.CALL) {
-                    if (componentRenderer == null) throw new RenderingException("Component rendering is unavailable");
-                    componentRenderer.renderCall(compiledElement, meta, frame, context, output, slots);
+                } else if (meta.kind() == ElementKind.CALL && !hasDirectives(meta)) {
+                    renderCall(compiledElement, meta, frame, context, output, slots);
                 } else {
                     renderElement(compiledElement, prepared, meta, frame, context, output, false, slots);
                 }
             }
         }
+    }
+
+    private static boolean hasDirectives(PreparedElement meta) {
+        return meta.eachDirective() != null || meta.with() != null || meta.condition() != null || meta.unless() != null;
+    }
+
+    private void renderCall(
+            RenderInstruction.Element compiledElement, PreparedElement meta, RenderFrame frame, RenderContext context,
+            Appendable output, Map<String, SlotContent> slots) throws IOException {
+        if (componentRenderer == null) throw new RenderingException("Component rendering is unavailable");
+        componentRenderer.renderCall(compiledElement, meta, frame, context, output, slots);
     }
 
     private Object value(PreparedDirective directive, RenderFrame frame, RenderContext context) {
@@ -137,12 +217,11 @@ public final class RenderProgramExecutor {
         }
         PreparedDirective with = meta.with();
         if (with != null) {
-            Map<String, Object> locals = resolver.bindings(with.attribute(), frame, context);
-            RenderFrame.Scope scope = frame.push(locals);
+            int mark = resolver.pushBindings(with.attribute(), frame, context);
             try {
                 renderElementWithoutWith(compiledElement, prepared, meta, frame, context, output, slots);
             } finally {
-                scope.close();
+                frame.release(mark);
             }
             return;
         }
@@ -162,6 +241,18 @@ public final class RenderProgramExecutor {
         if (unless != null && ExpressionEvaluator.truthy(value(unless, frame, context))) {
             return;
         }
+        if (meta.kind() == ElementKind.CALL) {
+            renderCall(compiledElement, meta, frame, context, output, slots);
+            return;
+        }
+        if (meta.kind() == ElementKind.BLOCK) {
+            if (meta.switchOn() != null) {
+                renderSwitch(compiledElement, meta.switchOn(), frame, context, output, slots);
+            } else {
+                renderInstructions(compiledElement.children(), frame, context, output, slots);
+            }
+            return;
+        }
         PreparedDirective rawDirective = meta.raw();
         boolean raw = rawDirective != null && ExpressionEvaluator.truthy(value(rawDirective, frame, context));
         tags.writeStart(element, prepared, frame, context, output);
@@ -169,7 +260,7 @@ public final class RenderProgramExecutor {
             PreparedDirective text = meta.text();
             PreparedDirective unescaped = meta.utext();
             if (text != null) {
-                output.append(Escapers.text(ExpressionEvaluator.string(value(text, frame, context))));
+                Escapers.appendText(output, ExpressionEvaluator.string(value(text, frame, context)));
             } else if (unescaped != null) {
                 output.append(ExpressionEvaluator.string(value(unescaped, frame, context)));
             } else if (raw) {

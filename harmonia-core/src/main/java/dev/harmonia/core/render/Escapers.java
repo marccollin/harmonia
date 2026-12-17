@@ -18,10 +18,7 @@ public final class Escapers {
     /** Escapes in a single pass and returns {@code value} itself when nothing needs escaping. */
     private static String escape(String value, boolean doubleQuote, boolean singleQuote) {
         int length = value.length();
-        int index = 0;
-        while (index < length && replacement(value.charAt(index), doubleQuote, singleQuote) == null) {
-            index++;
-        }
+        int index = firstEscapable(value, 0, doubleQuote, singleQuote);
         if (index == length) {
             return value;
         }
@@ -36,6 +33,49 @@ public final class Escapers {
             }
         }
         return escaped.toString();
+    }
+
+    private static int firstEscapable(String value, int from, boolean doubleQuote, boolean singleQuote) {
+        int length = value.length();
+        int index = from;
+        while (index < length) {
+            char c = value.charAt(index);
+            if (c == '&' || c == '<' || c == '>' || (doubleQuote && c == '"') || (singleQuote && c == '\'')) {
+                break;
+            }
+            index++;
+        }
+        return index;
+    }
+
+    /** Writes {@code value} escaped for text content without building an intermediate string. */
+    public static void appendText(Appendable output, String value) throws java.io.IOException {
+        append(output, value, false, false);
+    }
+
+    /** Writes {@code value} escaped for an attribute delimited by {@code quote}. */
+    public static void appendAttribute(Appendable output, String value, char quote) throws java.io.IOException {
+        append(output, value, quote == '"' || quote == 0, quote == '\'' || quote == 0);
+    }
+
+    private static void append(Appendable output, String value, boolean doubleQuote, boolean singleQuote)
+            throws java.io.IOException {
+        int length = value.length();
+        int start = 0;
+        int index = firstEscapable(value, 0, doubleQuote, singleQuote);
+        while (index < length) {
+            if (index > start) {
+                output.append(value, start, index);
+            }
+            output.append(replacement(value.charAt(index), doubleQuote, singleQuote));
+            start = index + 1;
+            index = firstEscapable(value, start, doubleQuote, singleQuote);
+        }
+        if (start == 0) {
+            output.append(value);
+        } else if (start < length) {
+            output.append(value, start, length);
+        }
     }
 
     private static String replacement(char c, boolean doubleQuote, boolean singleQuote) {
