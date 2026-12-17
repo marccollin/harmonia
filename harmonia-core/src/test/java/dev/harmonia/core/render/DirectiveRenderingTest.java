@@ -63,4 +63,14 @@ final class DirectiveRenderingTest {
                 "<ul><li data-i=\"0\">a</li><li data-i=\"1\">b</li></ul>",
                 engine.renderTemplate("page.html", RenderContext.strict(Map.of("items", List.of("a", "b")))));
     }
+
+    @Test
+    void comparisonsWithLessThanWorkInTextAndAttributes() {
+        HarmoniaTemplateEngine engine = HarmoniaTemplateEngine.fromStrings(Map.of(
+                "page.html", "<p>${a<b}|${b < a}</p><p comp:text=\"${a<b}\"></p>"));
+
+        assertEquals(
+                "<p>true|false</p><p>true</p>",
+                engine.renderTemplate("page.html", RenderContext.strict(Map.of("a", 2, "b", 5))));
+    }
 }

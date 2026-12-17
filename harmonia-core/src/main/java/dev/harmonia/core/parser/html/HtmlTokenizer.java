@@ -31,11 +31,8 @@ public final class HtmlTokenizer {
                 rawTextElement = null;
                 continue;
             }
-            if (source.charAt(cursor) != '<') {
-                int end = source.indexOf('<', cursor);
-                if (end < 0) {
-                    end = source.length();
-                }
+            if (!startsMarkup(source, cursor)) {
+                int end = textEnd(source, cursor);
                 tokens.add(new Text(source.substring(cursor, end), span(resource, cursor, end)));
                 cursor = end;
             } else if (source.startsWith("<!--", cursor)) {
@@ -77,6 +74,56 @@ public final class HtmlTokenizer {
             }
         }
         return List.copyOf(tokens);
+    }
+
+    /** A '<' opens markup only before a letter, '/', '!' or '?'; otherwise it is plain text, as in browsers. */
+    private static boolean startsMarkup(String source, int offset) {
+        if (source.charAt(offset) != '<' || offset + 1 >= source.length()) {
+            return false;
+        }
+        char next = source.charAt(offset + 1);
+        return Character.isLetter(next) || next == '/' || next == '!' || next == '?';
+    }
+
+    /** Ends the text at the next markup, ignoring any '<' inside a closed ${...} or #{...} expression. */
+    private static int textEnd(String source, int from) {
+        int index = from;
+        while (index < source.length()) {
+            char c = source.charAt(index);
+            if ((c == '$' || c == '#') && index + 1 < source.length() && source.charAt(index + 1) == '{') {
+                int close = expressionEnd(source, index + 2);
+                if (close >= 0) {
+                    index = close + 1;
+                    continue;
+                }
+            } else if (startsMarkup(source, index)) {
+                break;
+            }
+            index++;
+        }
+        return index;
+    }
+
+    /** Returns the offset of the '}' closing an expression whose body starts at {@code from}, or -1. */
+    private static int expressionEnd(String source, int from) {
+        int depth = 1;
+        for (int index = from; index < source.length(); index++) {
+            char c = source.charAt(index);
+            if (c == '\'' || c == '"') {
+                index++;
+                while (index < source.length() && source.charAt(index) != c) {
+                    if (source.charAt(index) == '\\') {
+                        index++;
+                    }
+                    index++;
+                }
+            } else if (c == '{') {
+                depth++;
+            } else if (c == '}' && --depth == 0) {
+                return index;
+            }
+        }
+        return -1;
     }
 
     private static ParsedTag startTag(SourceResource resource, int start) {

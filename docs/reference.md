@@ -51,6 +51,10 @@ Parentheses group expressions. `+` is left-associative: `${1 + 2 + ' items'}` pr
 while `${'items: ' + 1 + 2}` produces `items: 12`. Numeric comparisons use numeric value, so
 `${1 == 1.0}` is true. Other equality uses object equality without converting numbers to strings.
 
+In text, a `<` that cannot start markup (not followed by a letter, `/`, `!` or `?`) is plain text, and
+the content of a `${...}` or `#{...}` is never scanned for markup, so `<p>${a<b}</p>` works. An
+unclosed `${` is scanned as ordinary text.
+
 Truthiness treats `null`, `false`, empty strings, and empty collections, maps, or arrays as false;
 other values are true. Elvis (`left ?: fallback`) checks only whether `left` is `null`: for example,
 `${false ?: 'fallback'}` evaluates to `false`. The conditional expression checks truthiness and
