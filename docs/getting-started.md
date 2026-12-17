@@ -10,13 +10,13 @@ Micronaut users start with their own guides ([Quarkus](quarkus.md), [Micronaut](
 plugins {
     java
     id("org.springframework.boot") version "3.5.5"
-    id("io.github.marccollin.harmonia") version "0.4.0"
+    id("io.github.marccollin.harmonia") version "0.5.0"
 }
 
 dependencies {
     implementation(platform("org.springframework.boot:spring-boot-dependencies:3.5.5"))
-    implementation(platform("io.github.marccollin:harmonia-bom:0.4.0"))
-    annotationProcessor(platform("io.github.marccollin:harmonia-bom:0.4.0"))
+    implementation(platform("io.github.marccollin:harmonia-bom:0.5.0"))
+    annotationProcessor(platform("io.github.marccollin:harmonia-bom:0.5.0"))
     implementation("io.github.marccollin:harmonia-api")
     implementation("io.github.marccollin:harmonia-spring-boot-starter")
     annotationProcessor("io.github.marccollin:harmonia-processor")
