@@ -780,9 +780,10 @@ public final class CompiledProgramGenerator {
             statement(level + 1, "for (int index" + id + " = 0; index" + id + " < count" + id + "; index"
                     + id + "++) {");
             statement(level + 2, "Object item" + id + " = items" + id + ".get(index" + id + ");");
-            statement(level + 2, "dev.harmonia.core.render.RenderFrame.IterationState state" + id
-                    + " = rt.state(index" + id + ", count" + id + ");");
-            statement(level + 2, "scope" + id + ".set(item" + id + ", state" + id + ");");
+            // The body is generated first: the loop state is only built for each item when the body's code
+            // reads it. Otherwise the frame builds it if an interpreted expression looks it up.
+            StringBuilder outer = code;
+            code = new StringBuilder();
             Map<String, String> saved = new HashMap<>(scope);
             String state = specification.state();
             if (state != null && state.equals(specification.item())) {
@@ -798,8 +799,19 @@ public final class CompiledProgramGenerator {
                 }
             }
             body(element, meta, current, level + 2);
+            flush(level + 2);
+            String loopBody = code.toString();
+            code = outer;
             scope.clear();
             scope.putAll(saved);
+            if (java.util.regex.Pattern.compile("\\bstate" + id + "\\b").matcher(loopBody).find()) {
+                statement(level + 2, "dev.harmonia.core.render.RenderFrame.IterationState state" + id
+                        + " = rt.state(index" + id + ", count" + id + ");");
+                statement(level + 2, "scope" + id + ".set(item" + id + ", state" + id + ");");
+            } else {
+                statement(level + 2, "scope" + id + ".set(item" + id + ", index" + id + ", count" + id + ");");
+            }
+            code.append(loopBody);
             statement(level + 1, "}");
             statement(level, "}");
         }

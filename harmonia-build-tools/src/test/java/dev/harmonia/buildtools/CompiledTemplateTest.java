@@ -150,6 +150,29 @@ class CompiledTemplateTest {
     }
 
     @Test
+    void loopStateIsCreatedOnlyWhenACompiledExpressionReadsIt(@TempDir Path directory) throws Exception {
+        String unused = "<li comp:each=\"v : ${list}\" comp:text=\"${v}\">x</li>";
+        String compiledRead = "<li comp:each=\"v, st : ${list}\" comp:text=\"${st.count}\">x</li>";
+        assertTrue(!generated(unused).contains("rt.state("), generated(unused));
+        assertTrue(generated(compiledRead).contains("rt.state("), generated(compiledRead));
+
+        SourceResource page = resource("""
+                <li comp:each="v, st : ${list}">${list[st.index]}|${st.count}</li>
+                <p comp:each="v : ${list}">${list[vState.index]}${vState.last}</p>
+                <ul comp:each="o, os : ${list}"><li comp:each="i : ${list}">${os.index}${list[os.index]}${iState.first}</li></ul>
+                <b comp:each="v, st : ${list}">${v}</b><i comp:each="v : ${list}">${v}</i>
+                """);
+        Map<String, SourceResource> resources = Map.of("page.html", page);
+        List<CompiledTemplate> compiled = compile(directory, page);
+        for (List<String> list : List.of(List.<String>of(), List.of("a"), List.of("a", "<b>", "c"))) {
+            RenderContext context = RenderContext.strict(Map.of("list", list));
+            assertEquals(
+                    new HarmoniaTemplateEngine(resources, registry(List.of()), false).renderTemplate("page.html", context),
+                    new HarmoniaTemplateEngine(resources, registry(compiled), true).renderTemplate("page.html", context));
+        }
+    }
+
+    @Test
     void largeTemplatesAreSplitIntoSmallMethodsAndStillMatchTheInterpreter(@TempDir Path directory) throws Exception {
         String html = "<ul comp:each=\"v, st : ${list}\" class=\"o\">" + rows(1500)
                 + "<li comp:text=\"${st.count}\">n</li></ul>";
