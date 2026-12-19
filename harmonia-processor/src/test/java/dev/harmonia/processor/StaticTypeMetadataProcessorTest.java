@@ -40,6 +40,34 @@ final class StaticTypeMetadataProcessorTest {
         assertFalse(declarations.contains("\"hidden\",\"METHOD\""));
     }
 
+    @Test
+    void static_metadata_keeps_type_parameters_bounds_and_nested_arguments() throws IOException {
+        Path output = compile("""
+                package fixture;
+                import dev.harmonia.api.*;
+                import java.util.*;
+                @Component(name="card", template="card.html")
+                public record Card(@Parameter Map<String, List<Item>> groups,
+                                   @Parameter Box<Item> box,
+                                   @Parameter Ranked<Item> ranked) {
+                  public record Item(String name) implements java.io.Serializable {}
+                  public record Box<Content>(Content content, Map<String, List<Content>> byKey) {}
+                  public record Ranked<T extends Item & java.io.Serializable>(T top) {}
+                }
+                """);
+
+        String declarations = Files.readString(
+                output.resolve("dev/harmonia/generated/HarmoniaComponentDeclarationRegistry.java"));
+        assertTrue(declarations.contains(
+                "\"java.util.Map<java.lang.String,java.util.List<fixture.Card.Item>>\""));
+        assertTrue(declarations.contains("new StaticType(\"fixture.Card.Box<Content>\""));
+        assertTrue(declarations.contains(
+                "\"java.util.Map<java.lang.String,java.util.List<Content>>\""));
+        assertTrue(declarations.contains(
+                "new StaticType(\"fixture.Card.Ranked<T extends fixture.Card.Item & java.io.Serializable>\""));
+        assertTrue(declarations.contains("new StaticType(\"fixture.Card.Item\""));
+    }
+
     private static Path compile(String source) throws IOException {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         Path output = Path.of("build", "static-metadata-processor-test");

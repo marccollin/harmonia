@@ -10,6 +10,35 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class TypeSignatureParser {
     private static final List<String> PRIMITIVES =
             List.of("boolean", "byte", "short", "int", "long", "float", "double", "char", "void");
+    /** Simple names of well-known JDK types, resolved as {@code java.lang} or {@code java.util} would import them. */
+    private static final Map<String, String> WELL_KNOWN = Map.ofEntries(
+            Map.entry("Object", "java.lang.Object"),
+            Map.entry("String", "java.lang.String"),
+            Map.entry("CharSequence", "java.lang.CharSequence"),
+            Map.entry("StringBuilder", "java.lang.StringBuilder"),
+            Map.entry("StringBuffer", "java.lang.StringBuffer"),
+            Map.entry("Boolean", "java.lang.Boolean"),
+            Map.entry("Character", "java.lang.Character"),
+            Map.entry("Byte", "java.lang.Byte"),
+            Map.entry("Short", "java.lang.Short"),
+            Map.entry("Integer", "java.lang.Integer"),
+            Map.entry("Long", "java.lang.Long"),
+            Map.entry("Float", "java.lang.Float"),
+            Map.entry("Double", "java.lang.Double"),
+            Map.entry("Iterable", "java.lang.Iterable"),
+            Map.entry("Comparable", "java.lang.Comparable"),
+            Map.entry("BigDecimal", "java.math.BigDecimal"),
+            Map.entry("BigInteger", "java.math.BigInteger"),
+            Map.entry("Collection", "java.util.Collection"),
+            Map.entry("List", "java.util.List"),
+            Map.entry("ArrayList", "java.util.ArrayList"),
+            Map.entry("LinkedList", "java.util.LinkedList"),
+            Map.entry("Set", "java.util.Set"),
+            Map.entry("Map", "java.util.Map"),
+            Map.entry("HashMap", "java.util.HashMap"),
+            Map.entry("LinkedHashMap", "java.util.LinkedHashMap"),
+            Map.entry("Map.Entry", "java.util.Map.Entry"),
+            Map.entry("java.util.Map$Entry", "java.util.Map.Entry"));
     private final Map<String, TypeRef> cache = new ConcurrentHashMap<>();
 
     public TypeRef parse(String signature) {
@@ -42,7 +71,7 @@ public final class TypeSignatureParser {
         }
 
         private TypeRef type() {
-            whitespace();
+            annotations();
             TypeRef value;
             if (peek('?')) {
                 offset++;
@@ -60,14 +89,16 @@ public final class TypeSignatureParser {
                 String name = name();
                 if (PRIMITIVES.contains(name)) {
                     value = new TypeRef.Primitive(name);
+                } else if (word("extends")) {
+                    value = new TypeRef.TypeVariable(name, Optional.of(bounds()));
                 } else {
                     List<TypeRef> arguments = arguments();
                     value = typeVariable(name, arguments)
                             ? new TypeRef.TypeVariable(name, Optional.empty())
-                            : new TypeRef.Declared(name, arguments);
+                            : new TypeRef.Declared(WELL_KNOWN.getOrDefault(name, name), arguments);
                 }
             }
-            whitespace();
+            annotations();
             while (peek('[')) {
                 offset++;
                 expect(']');
@@ -75,6 +106,54 @@ public final class TypeSignatureParser {
                 whitespace();
             }
             return value;
+        }
+
+        /** Reads {@code A & B & C} after {@code T extends}, keeping the first bound as the readable one. */
+        private TypeRef bounds() {
+            TypeRef first = type();
+            whitespace();
+            while (peek('&')) {
+                offset++;
+                type();
+                whitespace();
+            }
+            return first;
+        }
+
+        /** Skips type-use annotations such as {@code @NonNull} or {@code @Size(max = 3)}, which carry no type. */
+        private void annotations() {
+            whitespace();
+            while (peek('@')) {
+                offset++;
+                name();
+                whitespace();
+                if (peek('(')) {
+                    skipParenthesized();
+                }
+                whitespace();
+            }
+        }
+
+        private void skipParenthesized() {
+            int depth = 0;
+            char quote = 0;
+            while (offset < input.length()) {
+                char current = input.charAt(offset++);
+                if (quote != 0) {
+                    if (current == '\\') {
+                        offset++;
+                    } else if (current == quote) {
+                        quote = 0;
+                    }
+                } else if (current == '"' || current == '\'') {
+                    quote = current;
+                } else if (current == '(') {
+                    depth++;
+                } else if (current == ')' && --depth == 0) {
+                    return;
+                }
+            }
+            throw error("unterminated annotation arguments");
         }
 
         private List<TypeRef> arguments() {
@@ -109,7 +188,13 @@ public final class TypeSignatureParser {
             if (start == offset) {
                 throw error("expected type name");
             }
-            return input.substring(start, offset);
+            String name = input.substring(start, offset);
+            if (name.endsWith(".") && peek('@')) {
+                // javac prints an annotated member type as Outer.@A Inner
+                annotations();
+                return name + name();
+            }
+            return name;
         }
 
         private boolean word(String expected) {

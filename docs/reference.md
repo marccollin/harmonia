@@ -90,6 +90,27 @@ an `Integer` key `3` even though the literal `3` is a decimal number. `get` retu
 is absent, whereas `[key]` and `.key` are unresolved. These members only read: there is no `put` or
 `remove`. `m[1]` on a `Map<Integer, V>` does not yet apply the numeric comparison.
 
+### Nested and parameterized types
+
+Validation follows type arguments at every level. With `groups` a `Map<String, List<Product>>`, each
+`e.value` is a `List<Product>`, and `groups.get('a')[0]` is a `Product`:
+
+```html
+<section comp:each="e : ${groups}">
+  <h2>${e.key}</h2>
+  <p comp:each="p : ${e.value}">${p.name}</p>
+</section>
+```
+
+The same holds for your own generic types. On a `Page<Product>` whose class declares `List<T> items()`
+and `T first()`, `page.items` is a `List<Product>` and `page.first.name` is checked against `Product`,
+whatever the name of the type parameter. A raw or wildcard use, `Ranked` or `Ranked<?>`, reads `T` as its
+declared bound (`Ranked<T extends Product>` gives `Product`); with no bound it stays dynamic.
+
+Type-use annotations such as `List<@NonNull Product>` are ignored. A signature given by hand, in a
+`ParameterContract` for example, may use the simple names of `java.lang` types and of the `java.util`
+collections: `Map<String, List<example.Product>>`.
+
 ## Directives
 
 Directives use the `comp:` prefix and are written on ordinary HTML elements.

@@ -11,6 +11,9 @@ import java.io.Writer;
 import java.util.Comparator;
 import java.util.List;
 import javax.annotation.processing.Filer;
+import javax.lang.model.element.TypeElement;
+import javax.lang.model.element.TypeParameterElement;
+import javax.lang.model.type.TypeMirror;
 import javax.tools.JavaFileObject;
 
 /** Emits build-only Java declarations; final component registries are generated after template validation. */
@@ -75,7 +78,7 @@ public final class DeclarationRegistryGenerator {
                 if (i != 0) writer.append(",");
                 AccessorModelBuilder.AccessorModel model = orderedModels.get(i);
                 writer.append("new StaticType(\"")
-                        .append(escape(model.type().asType().toString()))
+                        .append(escape(typeSignature(model.type())))
                         .append("\",java.util.List.of(");
                 for (int memberIndex = 0; memberIndex < model.members().size(); memberIndex++) {
                     if (memberIndex != 0) writer.append(",");
@@ -118,6 +121,30 @@ public final class DeclarationRegistryGenerator {
                     .append("public record Root(String name,String type,boolean required){}\n")
                     .append("private ").append(className).append("(){}\n}\n");
         }
+    }
+
+    /**
+     * The declared type with its type parameters and their bounds, such as {@code example.Page<T extends
+     * example.Item>}, so validation can read a member of type {@code T} on a raw or wildcard use.
+     */
+    static String typeSignature(TypeElement type) {
+        List<? extends TypeParameterElement> parameters = type.getTypeParameters();
+        if (parameters.isEmpty()) {
+            return type.getQualifiedName().toString();
+        }
+        StringBuilder result = new StringBuilder(type.getQualifiedName()).append('<');
+        for (int index = 0; index < parameters.size(); index++) {
+            TypeParameterElement parameter = parameters.get(index);
+            if (index != 0) result.append(',');
+            result.append(parameter.getSimpleName());
+            List<? extends TypeMirror> bounds = parameter.getBounds().stream()
+                    .filter(bound -> !bound.toString().equals("java.lang.Object"))
+                    .toList();
+            for (int bound = 0; bound < bounds.size(); bound++) {
+                result.append(bound == 0 ? " extends " : " & ").append(bounds.get(bound));
+            }
+        }
+        return result.append('>').toString();
     }
 
     private static String escape(String value) {

@@ -101,7 +101,9 @@ During construction, the engine:
 4. Connects a `ComponentRenderer` when a component registry is available.
 
 This work is reused across renders of that engine instance. The programs are interpreted render
-instructions, not Java source generated from HTML.
+instructions. In compiled mode, a Java renderer generated at build time runs instead of them for
+each template that has one, and the programs remain the fallback (see
+[Compiled templates](../docs/compiled-templates.md)).
 
 The engine's resource set is fixed at construction. Changes to template content require a new
 engine; file watching and reload lifecycle belong to the surrounding adapter.
