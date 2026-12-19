@@ -57,12 +57,20 @@ class CompiledTemplateTest {
             <comp:block comp:with="y=${title}">(${y})</comp:block>
             <p comp:with="title=${title}, t2=${title}, title=${raw}">${title}/${t2}</p>
             <section comp:each="item : ${items}" comp:with="item=${item.name}, extra=${title}" comp:if="${item}">${item}[${extra}]<comp:block comp:with="item=${title}">${item}</comp:block>${item}</section>
+            <section comp:with="label=${item.name}, extra=${title}" comp:each="item : ${items}">${label}[${extra}]</section>
+            <comp:block comp:with="prefix=${title}"><p comp:each="item : ${items}" comp:with="tag=${prefix + item.name}">${tag}</p>${prefix}</comp:block>
             <comp:block comp:with="a=${title}"><comp:block comp:with="b=${a}, a=${raw}">${a}${b}</comp:block>${a}</comp:block>
             <comp:block comp:with="a=${title}"><p comp:with="a=${raw}, b=${a}, c=${a + b}, a=${b}">${a}|${b}|${c}</p></comp:block>
             <p comp:with="p=${title + ', ' + title}, q=${'a,b'}, r=${title}">${p}|${q}|${r}</p>
             <comp:block comp:switch="${true}"><u comp:case="${missing}">no</u><u comp:case="*">default</u></comp:block>
             <section comp:each="item, st : ${items}" comp:switch="${item.size}">text<p comp:case="*">other ${st.count}</p><p comp:case="${2}">two</p><p comp:case="${4}" comp:if="${st.last}">four</p><p comp:case="${5}" comp:each="n : ${items}">five ${n.name}</p>tail</section>
             <comp:block comp:each="item : ${items}"><comp:block comp:switch="${item.name}"><b comp:case="${'ab'}">ab!</b><comp:block comp:case="${'<xyz>'}"><i>${item.size}</i></comp:block></comp:block>.</comp:block>
+            <p comp:each="e, st : ${scores}">${st.index}:${e.key}=${e.value}</p>
+            <p comp:each="v : ${scores.values()}" comp:if="${scores.values().size() == 1 and scores.containsKey('ann') and (not scores.containsKey('zed')) and scores.containsValue(3) and (not scores.containsValue(4))}">v${v}</p>
+            <p comp:each="k : ${scores.keySet()}" comp:if="${scores.get('ann') == 3 and scores.get(3) == null and (not scores.isEmpty())}">k${k}${scores.get('ann')}</p>
+            <p comp:if="${emptyScores.isEmpty() and (not scores.isEmpty())}">empty</p>
+            <p comp:if="${items.isEmpty() == false and tagList.contains('x') and (not tagList.contains('y')) and tagList.contains(2) and emptyTags.isEmpty()}">list</p>
+            <p comp:each="n, st : ${grades}">${st.index}=${n}/${grades[st.index]}</p><i comp:if="${grades[1] == 20}">idx</i><b comp:if="${noGrades}">no</b><b comp:unless="${noGrades}">none</b><u comp:each="w : ${words}">${w}</u>
             <p comp:class-a="${true}" comp:class-b="${false}">tail</p>
             </body></html>
             """;
@@ -74,6 +82,13 @@ class CompiledTemplateTest {
         variables.put("raw", "<em>raw</em>");
         variables.put("missing", false);
         variables.put("untouched", "u");
+        variables.put("scores", new LinkedHashMap<>(Map.of("ann", 3)));
+        variables.put("grades", new int[] {10, 20, 30});
+        variables.put("noGrades", new int[0]);
+        variables.put("words", new String[] {"a", "b"});
+        variables.put("tagList", List.of("x", 2));
+        variables.put("emptyTags", List.of());
+        variables.put("emptyScores", new LinkedHashMap<String, Integer>());
         variables.put("items", List.of(
                 Map.of("name", "ab", "size", 2, "hidden", false),
                 Map.of("name", "<xyz>", "size", 5, "hidden", true),
@@ -87,6 +102,8 @@ class CompiledTemplateTest {
         String expected = interpreted.renderTemplate("page.html", RenderContext.strict(variables));
         assertTrue(expected.contains("class=\"row odd big\"") || expected.contains("class=\"row big\""), expected);
         assertTrue(expected.contains("<p>two</p>") && expected.contains("<p>four</p>") && expected.contains("<b>ab!</b>"), expected);
+        assertTrue(expected.contains("<p>0:ann=3</p>") && expected.contains("<p>v3</p>")
+                        && expected.contains("<p>kann3</p>") && expected.contains("<p>empty</p>") && expected.contains("<p>list</p>"), expected);
         assertTrue(expected.contains("[first];<i>&lt;xyz&gt;</i>;") && !expected.contains("comp:block"), expected);
         assertEquals(expected, generated.renderTemplate("page.html", RenderContext.strict(variables)));
     }

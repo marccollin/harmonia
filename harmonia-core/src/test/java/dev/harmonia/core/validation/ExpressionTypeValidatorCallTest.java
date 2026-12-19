@@ -79,11 +79,11 @@ final class ExpressionTypeValidatorCallTest {
                         ? java.util.Optional.of(accessor)
                         : java.util.Optional.empty());
 
-        var result = evaluator.evaluate(
+        var result = evaluator.evaluateValueForRendering(
                 new ExpressionParser().parse("formatter.choose('x')", SPAN),
                 new RenderFrame(Map.of("formatter", new Formatter())));
 
-        assertEquals(1, result.value());
+        assertEquals(1, result);
     }
 
     private TypeResult validate(String source, TypeScope scope) {

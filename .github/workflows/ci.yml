@@ -71,6 +71,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew --no-daemon verifyCoreRuntimeDependencies docsTest
 
+  spring-boot-4:
+    name: Spring Boot 4
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17', cache: gradle }
+      - uses: gradle/actions/setup-gradle@v4
+      # Dependency locking pins Spring Boot 3, so the locks are rewritten for this run only.
+      - run: ./gradlew --no-daemon -PspringBootVersion=4.2.1 --write-locks :harmonia-spring-boot-starter:test :integration-tests:spring-jvm:test :integration-tests:spring-webflux-jvm:test
+
   jvm-adapters:
     runs-on: ubuntu-latest
     strategy:

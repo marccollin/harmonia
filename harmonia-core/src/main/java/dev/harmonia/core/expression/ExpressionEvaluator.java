@@ -71,7 +71,8 @@ public final class ExpressionEvaluator {
             AccessResult result = cached.accessor.read(target, cached.id);
             return result.status() == AccessResult.Status.UNRESOLVED ? UNRESOLVED : result.value();
         }
-        if (target instanceof Map<?, ?> || target instanceof RenderFrame.IterationState
+        if (target instanceof Map<?, ?> || target instanceof Map.Entry<?, ?>
+                || target instanceof RenderFrame.IterationState
                 || (target instanceof CharSequence && site.name.equals("length"))) {
             return readSpecial(target, site.name);
         }
@@ -83,9 +84,20 @@ public final class ExpressionEvaluator {
         return result.status() == AccessResult.Status.UNRESOLVED ? UNRESOLVED : result.value();
     }
 
+    /**
+     * Property reads for the types that never use a generated accessor (Map, Map.Entry, loop state,
+     * string length). Used by {@link #readProperty}, before any accessor cache is consulted.
+     */
     private static Object readSpecial(Object target, String name) {
         if (target instanceof Map<?, ?> map) {
             return map.containsKey(name) ? map.get(name) : UNRESOLVED;
+        }
+        if (target instanceof Map.Entry<?, ?> entry) {
+            return switch (name) {
+                case "key" -> entry.getKey();
+                case "value" -> entry.getValue();
+                default -> UNRESOLVED;
+            };
         }
         if (target instanceof RenderFrame.IterationState iteration) {
             return switch (name) {
@@ -133,73 +145,30 @@ public final class ExpressionEvaluator {
         this.accessors = Objects.requireNonNull(accessors, "accessors");
     }
 
-    public Result evaluate(Expression expression, RenderFrame frame) {
-        if (expression instanceof Expression.Literal literal) {
-            return Result.value(literal.value());
-        }
-        if (expression instanceof Expression.Url url) {
-            return evaluate(url.value(), frame);
-        }
-        if (expression instanceof Expression.Variable variable) {
-            RenderFrame.Lookup value = frame.find(variable.name());
-            return value.found() ? Result.value(value.value()) : Result.unresolved(expression);
-        }
-        if (expression instanceof Expression.Property property) {
-            Result target = evaluate(property.target(), frame);
-            return target.unresolved ? target : read(target.value, property.name(), expression);
-        }
-        if (expression instanceof Expression.Index index) {
-            Result target = evaluate(index.target(), frame);
-            Result key = evaluate(index.index(), frame);
-            return target.unresolved ? target : key.unresolved ? key : index(target.value, key.value, expression);
-        }
-        if (expression instanceof Expression.Call call) {
-            return call(call, frame);
-        }
-        if (expression instanceof Expression.Unary unary) {
-            Result operand = evaluate(unary.operand(), frame);
-            if (operand.unresolved) {
-                return operand;
-            }
-            return switch (unary.operator()) {
-                case "not" -> Result.value(!truthy(operand.value));
-                case "-" -> Result.value(number(operand.value).negate());
-                default -> Result.unresolved(expression);
-            };
-        }
-        if (expression instanceof Expression.Binary binary) {
-            Result left = evaluate(binary.left(), frame);
-            if (left.unresolved) {
-                return left;
-            }
-            if (binary.operator().equals("and") && !truthy(left.value)) {
-                return Result.value(false);
-            }
-            if (binary.operator().equals("or") && truthy(left.value)) {
-                return Result.value(true);
-            }
-            Result right = evaluate(binary.right(), frame);
-            if (right.unresolved) {
-                return right;
-            }
-            return binary(binary.operator(), left.value, right.value);
-        }
-        if (expression instanceof Expression.Elvis elvis) {
-            Result left = evaluate(elvis.left(), frame);
-            return left.unresolved || left.value != null ? left : evaluate(elvis.right(), frame);
-        }
-        Expression.Ternary ternary = (Expression.Ternary) expression;
-        Result condition = evaluate(ternary.condition(), frame);
-        return condition.unresolved
-                ? condition
-                : evaluate(truthy(condition.value) ? ternary.whenTrue() : ternary.whenFalse(), frame);
-    }
-
-    public Object evaluateValueForRendering(Expression expression, RenderFrame frame) {
+    /*
+     * Expressions are evaluated by evaluateValueForRendering, then evaluate, call, read and
+     * index. They return the value itself, or the UNRESOLVED marker, and allocate nothing. The
+     * interpreter (RenderProgramExecutor through ValueResolver) and the compiled renderers, when they
+     * fall back, both use them.
+     *
+     * How an expression maps to a method:
+     *
+     * - target.name (no parentheses) is a property: read. readSpecial is the same lookup for the
+     *   compiled renderers' per-site cache (readProperty). On a Map it reads the key "name"; on a
+     *   Map.Entry it reads key and value.
+     * - target.name(args) is a method call: call. JDK types have no generated accessor, so their
+     *   methods (size, values, containsKey, ...) are written by hand there. Other types call members of
+     *   their generated accessor.
+     * - target[index] is an index: index.
+     *
+     * A property and a method with the same name never clash: m.values reads the key "values" of a Map,
+     * while m.values() returns its values.
+     */
+        public Object evaluateValueForRendering(Expression expression, RenderFrame frame) {
         UnresolvedState state = unresolvedState.get();
         state.source = null;
         try {
-            return evaluateRaw(expression, frame, state);
+            return evaluate(expression, frame, state);
         } finally {
             state.source = null;
         }
@@ -209,32 +178,33 @@ public final class ExpressionEvaluator {
         return value == UNRESOLVED;
     }
 
-    private Object evaluateRaw(Expression expression, RenderFrame frame, UnresolvedState state) {
+    /** Evaluates an expression to its value, or {@code UNRESOLVED} when a part of it cannot be resolved. */
+    private Object evaluate(Expression expression, RenderFrame frame, UnresolvedState state) {
         if (expression instanceof Expression.Literal literal) {
             return literal.value();
         }
         if (expression instanceof Expression.Url url) {
-            return evaluateRaw(url.value(), frame, state);
+            return evaluate(url.value(), frame, state);
         }
         if (expression instanceof Expression.Variable variable) {
             frame.find(variable.name(), state.lookup);
             return state.lookup.found() ? state.lookup.value() : unresolved(state, expression);
         }
         if (expression instanceof Expression.Property property) {
-            Object target = evaluateRaw(property.target(), frame, state);
-            return target == UNRESOLVED ? target : readRaw(target, property.name(), expression, state);
+            Object target = evaluate(property.target(), frame, state);
+            return target == UNRESOLVED ? target : read(target, property.name(), expression, state);
         }
         if (expression instanceof Expression.Index index) {
-            Object target = evaluateRaw(index.target(), frame, state);
-            Object key = evaluateRaw(index.index(), frame, state);
+            Object target = evaluate(index.target(), frame, state);
+            Object key = evaluate(index.index(), frame, state);
             if (target == UNRESOLVED) return target;
-            return key == UNRESOLVED ? key : indexRaw(target, key, expression, state);
+            return key == UNRESOLVED ? key : index(target, key, expression, state);
         }
         if (expression instanceof Expression.Call call) {
-            return callRaw(call, frame, state);
+            return call(call, frame, state);
         }
         if (expression instanceof Expression.Unary unary) {
-            Object operand = evaluateRaw(unary.operand(), frame, state);
+            Object operand = evaluate(unary.operand(), frame, state);
             if (operand == UNRESOLVED) return operand;
             return switch (unary.operator()) {
                 case "not" -> !truthy(operand);
@@ -243,37 +213,74 @@ public final class ExpressionEvaluator {
             };
         }
         if (expression instanceof Expression.Binary binary) {
-            Object left = evaluateRaw(binary.left(), frame, state);
+            Object left = evaluate(binary.left(), frame, state);
             if (left == UNRESOLVED) return left;
             if (binary.operator().equals("and") && !truthy(left)) return false;
             if (binary.operator().equals("or") && truthy(left)) return true;
-            Object right = evaluateRaw(binary.right(), frame, state);
+            Object right = evaluate(binary.right(), frame, state);
             if (right == UNRESOLVED) return right;
-            return binaryRaw(binary.operator(), left, right, expression, state);
+            return binary(binary.operator(), left, right, expression, state);
         }
         if (expression instanceof Expression.Elvis elvis) {
-            Object left = evaluateRaw(elvis.left(), frame, state);
-            return left == UNRESOLVED || left != null ? left : evaluateRaw(elvis.right(), frame, state);
+            Object left = evaluate(elvis.left(), frame, state);
+            return left == UNRESOLVED || left != null ? left : evaluate(elvis.right(), frame, state);
         }
         Expression.Ternary ternary = (Expression.Ternary) expression;
-        Object condition = evaluateRaw(ternary.condition(), frame, state);
+        Object condition = evaluate(ternary.condition(), frame, state);
         return condition == UNRESOLVED
                 ? condition
-                : evaluateRaw(truthy(condition) ? ternary.whenTrue() : ternary.whenFalse(), frame, state);
+                : evaluate(truthy(condition) ? ternary.whenTrue() : ternary.whenFalse(), frame, state);
     }
 
-    private Object callRaw(Expression.Call call, RenderFrame frame, UnresolvedState state) {
+    /** A method call such as {@code m.containsKey(k)}, returning the bare value. */
+    private Object call(Expression.Call call, RenderFrame frame, UnresolvedState state) {
         if (!(call.target() instanceof Expression.Property property)) {
             return unresolved(state, call);
         }
-        Object target = evaluateRaw(property.target(), frame, state);
+        Object target = evaluate(property.target(), frame, state);
         if (target == UNRESOLVED) return target;
         Object[] arguments = new Object[call.arguments().size()];
         for (int index = 0; index < arguments.length; index++) {
-            Object argument = evaluateRaw(call.arguments().get(index), frame, state);
+            Object argument = evaluate(call.arguments().get(index), frame, state);
             if (argument == UNRESOLVED) return argument;
             arguments[index] = argument;
         }
+
+        // Read-only methods of JDK Map and Collection, written by hand because they have no generated accessor.
+        if (target instanceof Map<?, ?> map) {
+            switch (property.name()) {
+                case "values" -> {
+                    if (arguments.length == 0) return map.values();
+                }
+                case "keySet" -> {
+                    if (arguments.length == 0) return map.keySet();
+                }
+                case "get" -> {
+                    if (arguments.length == 1) return get(map, arguments[0]);
+                }
+                case "containsKey" -> {
+                    if (arguments.length == 1) return containsKey(map, arguments[0]);
+                }
+                case "containsValue" -> {
+                    if (arguments.length == 1) return containsValue(map, arguments[0]);
+                }
+                case "isEmpty" -> {
+                    if (arguments.length == 0) return map.isEmpty();
+                }
+            }
+        }
+
+        if (target instanceof Collection<?> collection) {
+            switch (property.name()) {
+                case "isEmpty" -> {
+                    if (arguments.length == 0) return collection.isEmpty();
+                }
+                case "contains" -> {
+                    if (arguments.length == 1) return contains(collection, arguments[0]);
+                }
+            }
+        }
+
         if (arguments.length == 0 && property.name().equals("size")
                 && (target instanceof Collection<?> || target instanceof Map<?, ?> || target instanceof CharSequence)) {
             return target instanceof CharSequence sequence
@@ -290,10 +297,18 @@ public final class ExpressionEvaluator {
                 CallableResolver.coerceArguments(member.get(), arguments)), call, state);
     }
 
-    private Object readRaw(Object target, String name, Expression source, UnresolvedState state) {
+    /** A property such as {@code m.a} or {@code e.key}, without parentheses. */
+    private Object read(Object target, String name, Expression source, UnresolvedState state) {
         if (target == null) return unresolved(state, source);
         if (target instanceof Map<?, ?> map) {
             return map.containsKey(name) ? map.get(name) : unresolved(state, source);
+        }
+        if (target instanceof Map.Entry<?, ?> entry) {
+            return switch (name) {
+                case "key" -> entry.getKey();
+                case "value" -> entry.getValue();
+                default -> unresolved(state, source);
+            };
         }
         if (target instanceof RenderFrame.IterationState iteration) {
             return switch (name) {
@@ -314,10 +329,11 @@ public final class ExpressionEvaluator {
         return memberId == null ? unresolved(state, source) : raw(reader.accessor.read(target, memberId), source, state);
     }
 
-    private Object indexRaw(Object target, Object index, Expression source, UnresolvedState state) {
+    /** {@code target[index]}. */
+    private Object index(Object target, Object index, Expression source, UnresolvedState state) {
         if (target == null) return unresolved(state, source);
         if (target instanceof Map<?, ?> map) {
-            return map.containsKey(index) ? map.get(index) : unresolved(state, source);
+            return containsKey(map, index) ? get(map, index) : unresolved(state, source);
         }
         if (!(index instanceof Number number)) return unresolved(state, source);
         int position = number.intValue();
@@ -341,7 +357,7 @@ public final class ExpressionEvaluator {
                 : raw(accessor.get().index(target, index), source, state);
     }
 
-    private Object binaryRaw(
+    private Object binary(
             String operator, Object left, Object right, Expression source, UnresolvedState state) {
         return switch (operator) {
             case "+" -> left instanceof Number && right instanceof Number
@@ -375,110 +391,8 @@ public final class ExpressionEvaluator {
         private final RenderFrame.LookupState lookup = new RenderFrame.LookupState();
     }
 
-    private Result call(Expression.Call call, RenderFrame frame) {
-        if (!(call.target() instanceof Expression.Property property)) {
-            return Result.unresolved(call);
-        }
-        Result target = evaluate(property.target(), frame);
-        if (target.unresolved) {
-            return target;
-        }
-        Object[] arguments = new Object[call.arguments().size()];
-        for (int index = 0; index < arguments.length; index++) {
-            Result argument = evaluate(call.arguments().get(index), frame);
-            if (argument.unresolved) {
-                return argument;
-            }
-            arguments[index] = argument.value;
-        }
-        if (arguments.length == 0 && property.name().equals("size")
-                && (target.value instanceof Collection<?> || target.value instanceof Map<?, ?> || target.value instanceof CharSequence)) {
-            return Result.value(target.value instanceof CharSequence sequence
-                    ? sequence.length()
-                    : target.value instanceof Map<?, ?> map ? map.size() : ((Collection<?>) target.value).size());
-        }
-        return accessor(target.value)
-                .flatMap(accessor -> CallableResolver.resolveRuntime(
-                                accessor.members(), property.name(), arguments)
-                        .member()
-                        .map(member -> result(accessor.invoke(
-                                target.value,
-                                member.id(),
-                                CallableResolver.coerceArguments(member, arguments)), call)))
-                .orElseGet(() -> Result.unresolved(call));
-    }
-
-    private Result read(Object target, String name, Expression source) {
-        if (target == null) {
-            return Result.unresolved(source);
-        }
-        if (target instanceof Map<?, ?> map) {
-            return map.containsKey(name) ? Result.value(map.get(name)) : Result.unresolved(source);
-        }
-        if (target instanceof RenderFrame.IterationState state) {
-            return switch (name) {
-                case "index" -> Result.value(state.index());
-                case "count" -> Result.value(state.count());
-                case "first" -> Result.value(state.first());
-                case "last" -> Result.value(state.last());
-                case "odd" -> Result.value(state.odd());
-                case "even" -> Result.value(state.even());
-                default -> Result.unresolved(source);
-            };
-        }
-        if (name.equals("length") && target instanceof CharSequence sequence) {
-            return Result.value(sequence.length());
-        }
-        Optional<ModelAccessor> accessor = accessor(target);
-        if (accessor.isEmpty()) {
-            return Result.unresolved(source);
-        }
-        Integer memberId = propertyCache.computeIfAbsent(target.getClass(), ignored -> {
-            Map<String, Integer> properties = new HashMap<>();
-            for (AccessMember member : accessor.get().members()) {
-                if (member.kind() == AccessMember.Kind.PROPERTY) {
-                    properties.put(member.name(), member.id());
-                }
-            }
-            return Map.copyOf(properties);
-        }).get(name);
-        return memberId == null
-                ? Result.unresolved(source)
-                : result(accessor.get().read(target, memberId), source);
-    }
-
     private static boolean isArray(Object value) {
         return value != null && value.getClass().isArray();
-    }
-
-    private Result index(Object target, Object index, Expression source) {
-        if (target == null) return Result.unresolved(source);
-        if (target instanceof Map<?, ?> map) {
-            return map.containsKey(index)
-                    ? Result.value(map.get(index))
-                    : Result.unresolved(source);
-        }
-        if (!(index instanceof Number number)) return Result.unresolved(source);
-        int position = number.intValue();
-        if (position < 0) return Result.unresolved(source);
-        if (isArray(target)) {
-            return position < arrayLength(target)
-                    ? Result.value(arrayValue(target, position))
-                    : Result.unresolved(source);
-        }
-        if (target instanceof List<?> list) {
-            return position < list.size()
-                    ? Result.value(list.get(position))
-                    : Result.unresolved(source);
-        }
-        if (target instanceof CharSequence sequence) {
-            return position < sequence.length()
-                    ? Result.value(String.valueOf(sequence.charAt(position)))
-                    : Result.unresolved(source);
-        }
-        return accessor(target)
-                .map(a -> result(a.index(target, index), source))
-                .orElseGet(() -> Result.unresolved(source));
     }
 
     private Optional<ModelAccessor> accessor(Object target) {
@@ -494,26 +408,42 @@ public final class ExpressionEvaluator {
         return previous == null ? discovered : previous;
     }
 
-    private static Result result(AccessResult result, Expression source) {
-        return result.status() == AccessResult.Status.UNRESOLVED ? Result.unresolved(source) : Result.value(result.value());
+    /** Like {@link Collection#contains} but numbers match across types, as with {@code ==}. */
+    private static boolean contains(Collection<?> collection, Object value) {
+        if (!(value instanceof Number)) return collection.contains(value);
+        for (Object candidate : collection) {
+            if (equalValues(candidate, value)) return true;
+        }
+        return false;
     }
 
-    private static Result binary(String operator, Object left, Object right) {
-        return switch (operator) {
-            case "+" -> Result.value(
-                    left instanceof Number && right instanceof Number
-                            ? number(left).add(number(right))
-                            : string(left) + string(right));
-            case "==" -> Result.value(equalValues(left, right));
-            case "!=" -> Result.value(!equalValues(left, right));
-            case "<" -> Result.value(compare(left, right) < 0);
-            case "<=" -> Result.value(compare(left, right) <= 0);
-            case ">" -> Result.value(compare(left, right) > 0);
-            case ">=" -> Result.value(compare(left, right) >= 0);
-            case "and" -> Result.value(truthy(left) && truthy(right));
-            case "or" -> Result.value(truthy(left) || truthy(right));
-            default -> Result.unresolved(null);
-        };
+    /** Like {@link Map#get} but numbers match across types, as with {@code ==}. */
+    private static Object get(Map<?, ?> map, Object key) {
+        Object value = map.get(key);
+        if (value != null || !(key instanceof Number)) return value;
+        for (Map.Entry<?, ?> entry : map.entrySet()) {
+            if (equalValues(entry.getKey(), key)) return entry.getValue();
+        }
+        return null;
+    }
+
+    /** Like {@link Map#containsKey} but numbers match across types, as with {@code ==}. */
+    private static boolean containsKey(Map<?, ?> map, Object key) {
+        if (map.containsKey(key)) return true;
+        if (!(key instanceof Number)) return false;
+        for (Object candidate : map.keySet()) {
+            if (equalValues(candidate, key)) return true;
+        }
+        return false;
+    }
+
+    /** Like {@link Map#containsValue} but numbers match across types, as with {@code ==}. */
+    private static boolean containsValue(Map<?, ?> map, Object value) {
+        if (!(value instanceof Number)) return map.containsValue(value);
+        for (Object candidate : map.values()) {
+            if (equalValues(candidate, value)) return true;
+        }
+        return false;
     }
 
     public static boolean equalValues(Object left, Object right) {
@@ -580,13 +510,4 @@ public final class ExpressionEvaluator {
         return ((boolean[]) value)[index];
     }
 
-    public record Result(Object value, boolean unresolved, Expression source) {
-        static Result value(Object value) {
-            return new Result(value, false, null);
-        }
-
-        static Result unresolved(Expression source) {
-            return new Result(null, true, source);
-        }
-    }
 }

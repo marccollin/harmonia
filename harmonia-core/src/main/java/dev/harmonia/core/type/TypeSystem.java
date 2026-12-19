@@ -21,6 +21,7 @@ public final class TypeSystem {
             new TypeRef.Declared("java.math.BigDecimal", List.of());
     public static final TypeRef.Declared OBJECT =
             new TypeRef.Declared("java.lang.Object", List.of());
+    private static final String MAP_ENTRY = "java.util.Map.Entry";
     public static final TypeRef.Declared ITERATION_STATE =
             new TypeRef.Declared("dev.harmonia.core.render.RenderFrame.IterationState", List.of());
     public static final TypeRef.Null NULL = new TypeRef.Null();
@@ -139,6 +140,16 @@ public final class TypeSystem {
             if (isCharacterSequence(declared) && name.equals("length")) {
                 return Optional.of(INT);
             }
+            if (declared.name().equals(MAP_ENTRY)) {
+                if (declared.arguments().size() != 2) {
+                    return Optional.empty();
+                }
+                return switch (name) {
+                    case "key" -> Optional.of(readable(declared.arguments().get(0)));
+                    case "value" -> Optional.of(readable(declared.arguments().get(1)));
+                    default -> Optional.empty();
+                };
+            }
             if (declared.name().equals(ITERATION_STATE.name())) {
                 return switch (name) {
                     case "index", "count" -> Optional.of(INT);
@@ -167,6 +178,56 @@ public final class TypeSystem {
             return members(declared, StaticMemberContract.Kind.INDEX, "[]");
         }
         return List.of();
+    }
+
+    /** The type of {@code values()} on a map, or empty when {@code target} is not a fully typed map. */
+    public Optional<TypeRef> mapValues(TypeRef target) {
+        return readable(target) instanceof TypeRef.Declared declared
+                        && isMap(declared)
+                        && declared.arguments().size() == 2
+                ? Optional.of(new TypeRef.Declared("java.util.Collection", List.of(declared.arguments().get(1))))
+                : Optional.empty();
+    }
+
+    /** Whether {@code element} can be passed to {@code contains} on a collection; true for raw collections. */
+    public boolean collectionAccepts(TypeRef target, TypeRef element) {
+        return readable(target) instanceof TypeRef.Declared declared
+                && isCollection(declared)
+                && (declared.arguments().size() != 1 || isAssignable(declared.arguments().get(0), element));
+    }
+
+    /** The type of {@code keySet()} on a map, or empty when {@code target} is not a fully typed map. */
+    public Optional<TypeRef> mapKeys(TypeRef target) {
+        return readable(target) instanceof TypeRef.Declared declared
+                        && isMap(declared)
+                        && declared.arguments().size() == 2
+                ? Optional.of(new TypeRef.Declared("java.util.Set", List.of(declared.arguments().get(0))))
+                : Optional.empty();
+    }
+
+    /** The type of {@code get(key)} on a map, or empty when {@code target} is not a fully typed map. */
+    public Optional<TypeRef> mapValueType(TypeRef target) {
+        return readable(target) instanceof TypeRef.Declared declared
+                        && isMap(declared)
+                        && declared.arguments().size() == 2
+                ? Optional.of(declared.arguments().get(1))
+                : Optional.empty();
+    }
+
+    /** Whether {@code key} can be passed to {@code containsKey} on a map; true for raw maps. */
+    public boolean mapKeyAccepts(TypeRef target, TypeRef key) {
+        return readable(target) instanceof TypeRef.Declared declared
+                && isMap(declared)
+                //Map<K, V> : arguments().get(0) = K, type of key
+                && (declared.arguments().size() != 2 || isAssignable(declared.arguments().get(0), key));
+    }
+
+    /** Whether {@code value} can be passed to {@code containsValue} on a map; true for raw maps. */
+    public boolean mapValueAccepts(TypeRef target, TypeRef value) {
+        return readable(target) instanceof TypeRef.Declared declared
+                && isMap(declared)
+                //Map<K, V> : arguments().get(1) = V, type of value
+                && (declared.arguments().size() != 2 || isAssignable(declared.arguments().get(1), value));
     }
 
     public Optional<TypeRef> indexedElement(TypeRef target) {
@@ -207,7 +268,9 @@ public final class TypeSystem {
                 return Optional.of(STRING);
             }
             if (isMap(declared)) {
-                return Optional.empty();
+                return declared.arguments().size() == 2
+                        ? Optional.of(new TypeRef.Declared(MAP_ENTRY, declared.arguments()))
+                        : Optional.empty();
             }
         }
         return Optional.of(readable);
@@ -463,6 +526,7 @@ public final class TypeSystem {
                 || NUMERIC.contains(type.name())
                 || type.name().equals("java.lang.Boolean")
                 || type.name().equals("java.lang.Character")
+                || type.name().equals(MAP_ENTRY)
                 || type.name().equals(ITERATION_STATE.name());
     }
 

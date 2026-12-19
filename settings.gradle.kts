@@ -16,6 +16,14 @@ dependencyResolutionManagement {
     repositories {
         mavenCentral()
     }
+    // CI tests another Spring Boot line with -PspringBootVersion=<version>.
+    providers.gradleProperty("springBootVersion").orNull?.let { springBootVersion ->
+        versionCatalogs {
+            create("libs") {
+                version("spring-boot", springBootVersion)
+            }
+        }
+    }
 }
 
 rootProject.name = "harmonia"

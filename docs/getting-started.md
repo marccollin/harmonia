@@ -4,6 +4,20 @@ This guide takes an empty Spring Boot web project to a rendered Harmonia compone
 follow the same steps with the [Maven guide](maven.md) for the build configuration. Quarkus and
 Micronaut users start with their own guides ([Quarkus](quarkus.md), [Micronaut](micronaut.md)).
 
+## Supported versions
+
+| Framework | Tested version | Notes |
+|---|---|---|
+| Spring Boot | 3.5.5 (Spring Framework 6.2) | WebMVC (`jakarta.servlet`) and WebFlux. Boot 2 is not supported. |
+| Spring Boot | 4.2.1 | The starter's tests and the WebMVC and WebFlux integration tests pass. Native image is not tested. |
+| Quarkus | 3.25.1 | JVM and native. |
+| Micronaut | 4.10.18 | JVM and native. |
+
+Harmonia is compiled for Java 17, the minimum of all of these frameworks. Building Harmonia itself needs
+a JDK 21. Other versions of these frameworks are not tested; the Spring Boot version is declared in
+`gradle/libs.versions.toml`. CI also runs the Spring tests against Boot 4 with
+`-PspringBootVersion=4.2.1`.
+
 ## 1. Add the build configuration
 
 ```kotlin

@@ -197,6 +197,41 @@ public final class ExpressionTypeValidator {
                         || types.characterSequence(targetType))) {
             return TypeResult.valid(TypeSystem.INT);
         }
+        if (method.name().equals("values") && arguments.isEmpty() && types.mapValues(targetType).isPresent()) {
+            return TypeResult.valid(types.mapValues(targetType).orElseThrow());
+        }
+        if (method.name().equals("isEmpty") && arguments.isEmpty() && types.collection(targetType)) {
+            return TypeResult.valid(TypeSystem.BOOLEAN);
+        }
+        if (method.name().equals("contains")
+                && arguments.size() == 1
+                && types.collectionAccepts(targetType, arguments.get(0).type().orElse(new TypeRef.Dynamic("DYNAMIC_INPUT")))) {
+            return TypeResult.valid(TypeSystem.BOOLEAN);
+        }
+        if (method.name().equals("keySet") && arguments.isEmpty() && types.mapKeys(targetType).isPresent()) {
+            return TypeResult.valid(types.mapKeys(targetType).orElseThrow());
+        }
+        if (method.name().equals("isEmpty") && arguments.isEmpty() && types.map(targetType)) {
+            return TypeResult.valid(TypeSystem.BOOLEAN);
+        }
+        if (method.name().equals("get")
+                && arguments.size() == 1
+                && types.mapKeyAccepts(targetType, arguments.get(0).type().orElse(new TypeRef.Dynamic("DYNAMIC_INPUT")))
+                && types.mapValueType(targetType).isPresent()) {
+            return TypeResult.valid(types.mapValueType(targetType).orElseThrow());
+        }
+        if (method.name().equals("containsValue")
+                && arguments.size() == 1
+                && types.mapValueAccepts(targetType, arguments.get(0).type().orElse(new TypeRef.Dynamic("DYNAMIC_INPUT")))) {
+            return TypeResult.valid(TypeSystem.BOOLEAN);
+        }
+
+        if (method.name().equals("containsKey")
+                && arguments.size() == 1
+                && types.mapKeyAccepts(targetType, arguments.get(0).type().orElse(new TypeRef.Dynamic("DYNAMIC_INPUT")))) {
+            return TypeResult.valid(TypeSystem.BOOLEAN);
+        }
+
         List<TypeSystem.ResolvedMember> candidates = types.methods(targetType, method.name());
         if (arguments.stream().anyMatch(argument -> argument.state() == TypeResult.State.DYNAMIC)) {
             boolean matchingArity = candidates.stream()
