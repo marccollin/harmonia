@@ -40,7 +40,9 @@ public final class Escapers {
         int index = from;
         while (index < length) {
             char c = value.charAt(index);
-            if (c == '&' || c == '<' || c == '>' || (doubleQuote && c == '"') || (singleQuote && c == '\'')) {
+            // Every escapable character is at most '>', so one comparison skips letters and most text.
+            if (c <= '>' && (c == '&' || c == '<' || c == '>' || (doubleQuote && c == '"')
+                    || (singleQuote && c == '\''))) {
                 break;
             }
             index++;

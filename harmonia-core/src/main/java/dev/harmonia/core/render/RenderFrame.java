@@ -200,20 +200,32 @@ public final class RenderFrame {
         }
     }
 
+    /** One loop iteration; its {@link IterationState} is only built when a lookup asks for it. */
     private static final class IterationLayer implements Layer {
         private final String itemName;
         private final String stateName;
         private Object item;
         private IterationState state;
+        private int index;
+        private int count;
 
         IterationLayer(String itemName, String stateName) {
             this.itemName = itemName;
             this.stateName = stateName;
         }
 
+        private IterationState state() {
+            IterationState current = state;
+            if (current == null && count > 0) {
+                current = IterationState.at(index, count);
+                state = current;
+            }
+            return current;
+        }
+
         @Override
         public Object get(String name, Object absent) {
-            if (name.equals(stateName)) return state;
+            if (name.equals(stateName)) return state();
             return name.equals(itemName) ? item : absent;
         }
 
@@ -221,7 +233,7 @@ public final class RenderFrame {
         public boolean lookup(String name, LookupState result) {
             if (name.equals(stateName)) {
                 result.found = true;
-                result.value = state;
+                result.value = state();
                 return true;
             }
             if (name.equals(itemName)) {
@@ -243,6 +255,15 @@ public final class RenderFrame {
         public void set(Object item, IterationState state) {
             layer.item = item;
             layer.state = state;
+            layer.count = 0;
+        }
+
+        /** Sets the current item; its state, for position {@code index} of {@code count}, is built when read. */
+        public void set(Object item, int index, int count) {
+            layer.item = item;
+            layer.state = null;
+            layer.index = index;
+            layer.count = count;
         }
 
         @Override

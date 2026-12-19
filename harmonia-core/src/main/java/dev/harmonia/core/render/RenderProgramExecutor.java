@@ -209,7 +209,7 @@ public final class RenderProgramExecutor {
             int count = values.size();
             try (RenderFrame.IterationScope scope = frame.pushIteration(specification.item(), specification.state())) {
                 for (int index = 0; index < count; index++) {
-                    scope.set(values.get(index), RenderFrame.IterationState.at(index, count));
+                    scope.set(values.get(index), index, count);
                     renderElement(compiledElement, prepared, meta, frame, context, output, true, slots);
                 }
             }
