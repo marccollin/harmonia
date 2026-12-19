@@ -9,8 +9,10 @@ import dev.harmonia.api.access.StaticTypeRegistry;
 import dev.harmonia.api.registry.CompiledTemplate;
 import dev.harmonia.api.registry.ComponentContract;
 import dev.harmonia.api.registry.ComponentRegistry;
+import dev.harmonia.api.registry.ParameterContract;
 import dev.harmonia.api.registry.RegistryVersion;
 import dev.harmonia.api.registry.RootVariableContract;
+import dev.harmonia.api.registry.SlotContract;
 import dev.harmonia.api.registry.TemplateEntryPointContract;
 import dev.harmonia.api.render.MessageResolver;
 import dev.harmonia.api.render.RenderContext;
@@ -40,6 +42,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -59,6 +62,26 @@ class TypedCompiledTemplateTest {
             <p comp:with="w=${line}">${w.name}</p>
             <p>${bean.label} ${bean.active} ${bean.code}</p>
             """;
+
+    /**
+     * Slot contents become separate generated methods that read the loop variables from the caller's frame:
+     * a named fill, the implicit slot, a call nested in a fill, and a fragment that redefines {@code it}.
+     */
+    private static final String FRAGMENTS = """
+            <section comp:each="it : ${items}"><comp:box n="${it.name}"><comp:fill slot="head"><b>${it.name}</b><comp:box><i>${it.qty}</i></comp:box></comp:fill>${it.price}<span comp:each="it : ${beans}">${it.label}</span></comp:box></section>
+            """;
+
+    private static final String BOX = """
+            <div comp:attr-data-n="${n}"><comp:slot name="head">no head</comp:slot>|<comp:slot name="default">empty</comp:slot></div>
+            """;
+
+    private static final ComponentContract BOX_CONTRACT = new ComponentContract(
+            "box", "test.Box", "components/box.html",
+            SourceResource.of("components/box.html", BOX, ResourceOrigin.APPLICATION, null).sha256(),
+            List.of(new ParameterContract("n", "java.lang.String", false, ParameterContract.DefaultKind.LITERAL,
+                    Optional.of(""), Optional.empty())),
+            List.of(new SlotContract("head", false, true), new SlotContract("default", false, true)),
+            List.of());
 
     private static final List<RootVariableContract> ROOTS = List.of(
             new RootVariableContract("title", "java.lang.String", true),
@@ -112,6 +135,33 @@ class TypedCompiledTemplateTest {
     }
 
     @Test
+    void slotContentReadsTheCallersLoopVariablesDirectly() {
+        String source = generate(FRAGMENTS, true);
+
+        assertTrue(source.contains("private void f0("), source);
+        // Every generic read is the fallback of a typed one: none is left for it.name, it.qty, it.price, it.label.
+        assertFalse(source.contains(" = rt.read("), source);
+        assertTrue(source.contains(").qty()") && source.contains(").price()") && source.contains(".getLabel()"), source);
+    }
+
+    @Test
+    void slotContentMatchesInterpreterOnValidAndUnexpectedValues(@TempDir Path directory) throws Exception {
+        Map<String, Object> variables = new LinkedHashMap<>();
+        variables.put("items", Arrays.asList(
+                new Line("a<", true, 1, new BigDecimal("1.50"), null), null, Map.of("name", "m", "qty", 2), "plain"));
+        variables.put("beans", Arrays.asList(new Bean("l1", true, "k"), new SubBean("s", true, "c"), null));
+
+        String expected = assertSameOutcomeUnderEveryPolicy(directory, FRAGMENTS, variables);
+
+        variables.put("items", List.of(new Line("a<", true, 1, new BigDecimal("1.50"), null)));
+        variables.put("beans", List.of(new Bean("l1", true, "k")));
+        String valid = assertSameOutcomeUnderEveryPolicy(directory, FRAGMENTS, variables);
+        assertTrue(valid.contains("<b>a&lt;</b>") && valid.contains("<i>1</i>") && valid.contains("1.5")
+                && valid.contains("<span>l1</span>") && valid.contains("data-n=\"a&lt;\""), valid);
+        assertFalse(expected.isEmpty());
+    }
+
+    @Test
     void exceptionsThrownByTheModelPropagateUnchanged(@TempDir Path directory) throws Exception {
         String page = "<p comp:text=\"${boom.v}\">v</p>";
         Map<String, Object> variables = Map.of("boom", new Boom("x"));
@@ -126,7 +176,8 @@ class TypedCompiledTemplateTest {
     private static String assertSameOutcomeUnderEveryPolicy(Path directory, String html, Map<String, Object> variables)
             throws Exception {
         SourceResource page = resource(html);
-        Map<String, SourceResource> resources = Map.of("page.html", page);
+        Map<String, SourceResource> resources = Map.of("page.html", page,
+                "components/box.html", SourceResource.of("components/box.html", BOX, ResourceOrigin.APPLICATION, null));
         HarmoniaTemplateEngine interpreted = new HarmoniaTemplateEngine(resources, registry(List.of()), false);
         HarmoniaTemplateEngine typed = new HarmoniaTemplateEngine(resources, registry(compile(directory, html)), true);
         String strict = null;
@@ -194,7 +245,7 @@ class TypedCompiledTemplateTest {
             }
 
             public List<ComponentContract> components() {
-                return List.of();
+                return List.of(BOX_CONTRACT);
             }
 
             public ModelAccessorRegistry accessors() {
@@ -202,7 +253,7 @@ class TypedCompiledTemplateTest {
             }
 
             public List<String> templateResources() {
-                return List.of("page.html");
+                return List.of("page.html", "components/box.html");
             }
 
             public List<CompiledTemplate> compiledTemplates() {

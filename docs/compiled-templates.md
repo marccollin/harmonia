@@ -23,7 +23,7 @@ reads its properties with a direct Java call (`order.number()`) instead of going
 Each direct call is guarded by an exact-class check: a `null`, a subclass, or any other value takes the
 accessor path, which is the one the interpreter uses, so the output and the unresolved-value behaviour do
 not change. Loop variables get the element type of the collection they iterate, and `comp:with` bindings
-the type of their expression. Types from other modules, and maps, map entries and character sequences,
+the type of their expression. Slot contents passed to a component keep the types of the caller's variables. Types from other modules, and maps, map entries and character sequences,
 are still read through their accessor.
 
 The build compiles the renderers that use direct reads against the application's classpath, in one
@@ -78,7 +78,7 @@ In-process rendering, 200 rows, compared with the interpreter:
 | Template | Speed-up |
 |---|---|
 | `orders.html` (no components) | about 4.7x |
-| `orders-components.html` (components and slots) | about 5.0x to 5.3x |
+| `orders-components.html` (components and slots) | about 6x to 7x |
 
 Through Spring MVC and HTTP (wrk, 200 rows, JDK 27, `-Xms1g -Xmx1g`, the runner's default settings), where
 Tomcat and Spring add a fixed cost:

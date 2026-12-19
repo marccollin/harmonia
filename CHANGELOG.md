@@ -15,6 +15,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Rendering: the `comp:each` loop state (`index`, `count`, `first`, ...) is only built for an item when it is
   read, in compiled and interpreted modes, instead of once per item.
 - Rendering: HTML escaping skips letters and most text with a single comparison per character.
+- Compiled templates: the content of `comp:fill` and the implicit slot content read the caller's typed
+  variables directly too.
+- Benchmarks: `orders-components.html` has a `@TemplateEntryPoint` (`ComponentsPage`), like `orders.html`,
+  so its expressions are checked at build time and its compiled renderer reads `Order` properties directly.
 - Build: renderers with direct property reads are trial-compiled against the application classpath, in
   one compiler run. One that does not compile is generated again without direct reads, with a message
   giving the compiler error, instead of failing the build.
