@@ -83,23 +83,46 @@ public final class TemplateTypeValidator {
         return new TemplateValidationResult(diagnostics, accumulator.coverage);
     }
 
+    /** The type system used for validation, shared with the compiled-renderer generator. */
+    public TypeSystem types() {
+        return types;
+    }
+
+    /**
+     * The declared types of the root variables of the template at {@code path}, from its component parameters
+     * or its entry point; empty when the template has neither, so its roots are not statically known.
+     */
+    public Optional<Map<String, TypeRef>> rootTypes(String path) {
+        Map<String, TypeRef> roots = declaredRoots(path);
+        return roots == null ? Optional.empty() : Optional.of(Map.copyOf(roots));
+    }
+
     private ScopeOwner rootScope(String path) {
+        Map<String, TypeRef> roots = declaredRoots(path);
+        if (roots == null) {
+            return new ScopeOwner(TypeScope.incomplete(Map.of()), path);
+        }
+        ComponentContract component = componentsByPath.get(path);
+        return new ScopeOwner(TypeScope.complete(roots),
+                component != null ? component.name() : entryPoints.get(path).modelType());
+    }
+
+    /** Root types from the component parameters or the entry point of {@code path}, or null when it has neither. */
+    private Map<String, TypeRef> declaredRoots(String path) {
+        Map<String, TypeRef> roots = new LinkedHashMap<>();
         ComponentContract component = componentsByPath.get(path);
         if (component != null) {
-            Map<String, TypeRef> roots = new LinkedHashMap<>();
             for (ParameterContract parameter : component.parameters()) {
                 roots.put(parameter.name(), types.parse(parameter.typeSignature()));
             }
-            return new ScopeOwner(TypeScope.complete(roots), component.name());
+            return roots;
         }
         TemplateEntryPointContract entryPoint = entryPoints.get(path);
-        if (entryPoint != null) {
-            Map<String, TypeRef> roots = new LinkedHashMap<>();
-            entryPoint.roots().forEach(root ->
-                    roots.put(root.name(), types.parse(root.typeSignature())));
-            return new ScopeOwner(TypeScope.complete(roots), entryPoint.modelType());
+        if (entryPoint == null) {
+            return null;
         }
-        return new ScopeOwner(TypeScope.incomplete(Map.of()), path);
+        entryPoint.roots().forEach(root -> roots.put(root.name(), types.parse(root.typeSignature())));
+        return roots;
     }
 
     private void validateNodes(

@@ -18,6 +18,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.ServiceLoader;
 
 /**
@@ -38,6 +40,7 @@ public final class RegistryDiscovery {
             List<StaticTypeContract> staticTypes = staticTypes(declarationRegistryClass);
             List<TemplateEntryPointContract> entryPoints = entryPoints(declarationRegistryClass);
             List<Registry> dependencies = dependencies();
+            Map<String, Map<String, String>> javaAccess = javaAccess(declarationRegistryClass);
             try (DataOutputStream output = new DataOutputStream(Files.newOutputStream(outputFile))) {
                 output.writeUTF(accessorRegistry(declarationRegistryClass));
                 writeStaticTypes(output, staticTypes);
@@ -46,6 +49,7 @@ public final class RegistryDiscovery {
                 for (Declaration declaration : declarations) writeDeclaration(output, declaration);
                 output.writeInt(dependencies.size());
                 for (Registry registry : dependencies) writeRegistry(output, registry);
+                writeJavaAccess(output, javaAccess);
             }
         } catch (IOException exception) {
             throw new IllegalStateException("Unable to write Harmonia registry discovery results", exception);
@@ -74,6 +78,53 @@ public final class RegistryDiscovery {
             return List.of();
         } catch (ReflectiveOperationException exception) {
             throw new IllegalStateException("Unable to load current Harmonia static type declarations", exception);
+        }
+    }
+
+    /**
+     * For each model type of the current module, the Java member reading each property, as recorded by the
+     * annotation processor. Empty for declaration registries written by processors that do not record it.
+     */
+    private static Map<String, Map<String, String>> javaAccess(String declarationRegistryClass) {
+        try {
+            Class<?> type = Class.forName(declarationRegistryClass);
+            Map<String, Map<String, String>> result = new TreeMap<>();
+            for (Object value : (List<?>) type.getMethod("staticTypes").invoke(null)) {
+                Map<String, String> members = new TreeMap<>();
+                for (Object member : (List<?>) invoke(value, "members")) {
+                    Method method;
+                    try {
+                        method = member.getClass().getMethod("javaAccess");
+                    } catch (NoSuchMethodException older) {
+                        return Map.of();
+                    }
+                    String access = (String) method.invoke(member);
+                    if (!access.isEmpty()) {
+                        members.put(string(member, "name"), access);
+                    }
+                }
+                if (!members.isEmpty()) {
+                    result.put(string(value, "typeSignature"), members);
+                }
+            }
+            return result;
+        } catch (ClassNotFoundException exception) {
+            return Map.of();
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalStateException("Unable to load current Harmonia static type declarations", exception);
+        }
+    }
+
+    private static void writeJavaAccess(DataOutputStream output, Map<String, Map<String, String>> javaAccess)
+            throws IOException {
+        output.writeInt(javaAccess.size());
+        for (Map.Entry<String, Map<String, String>> type : javaAccess.entrySet()) {
+            output.writeUTF(type.getKey());
+            output.writeInt(type.getValue().size());
+            for (Map.Entry<String, String> member : type.getValue().entrySet()) {
+                output.writeUTF(member.getKey());
+                output.writeUTF(member.getValue());
+            }
         }
     }
 

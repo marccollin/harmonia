@@ -266,7 +266,8 @@ public final class HarmoniaProcessor extends AbstractProcessor {
                 "harmonia.moduleId",
                 models.isEmpty() ? "unnamed" : processingEnv.getElementUtils().getPackageOf(
                         models.values().iterator().next()).getQualifiedName().toString());
-        new DeclarationRegistryGenerator(processingEnv.getFiler()).generate(
+        new DeclarationRegistryGenerator(
+                processingEnv.getFiler(), processingEnv.getElementUtils(), processingEnv.getTypeUtils()).generate(
                 module, declarations, staticModels, entryPoints, registry, declarationRegistry);
     }
 

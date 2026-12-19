@@ -53,12 +53,21 @@ public final class RegistryGenerator {
             Path discoveryFile,
             Path sourceDirectory,
             Path serviceDirectory,
-            int maxDynamicPercent) {
+            int maxDynamicPercent,
+            List<Path> classpath) {
         public Request {
             templateRoots = List.copyOf(templateRoots);
+            classpath = List.copyOf(classpath);
             if (maxDynamicPercent < 0 || maxDynamicPercent > 100) {
                 throw new IllegalArgumentException("maxDynamicPercent must be between 0 and 100");
             }
+        }
+
+        /** A request without the application classpath: oversized renderers are then never trial-compiled. */
+        public Request(String moduleId, int registryMajor, int registryMinor, List<Path> templateRoots,
+                Path discoveryFile, Path sourceDirectory, Path serviceDirectory, int maxDynamicPercent) {
+            this(moduleId, registryMajor, registryMinor, templateRoots, discoveryFile, sourceDirectory,
+                    serviceDirectory, maxDynamicPercent, List.of());
         }
     }
 
@@ -130,9 +139,9 @@ public final class RegistryGenerator {
         }
         List<StaticTypeContract> staticTypes = mergedStaticTypes(snapshot);
         List<TemplateEntryPointContract> entryPoints = mergedEntryPoints(snapshot);
-        TemplateValidationResult tier2 = new TemplateTypeValidator(
-                        StaticTypeRegistry.of(staticTypes), all, entryPoints)
-                .validate(templates);
+        TemplateTypeValidator typeValidator = new TemplateTypeValidator(
+                StaticTypeRegistry.of(staticTypes), all, entryPoints);
+        TemplateValidationResult tier2 = typeValidator.validate(templates);
         info.accept(tier2.coverage().summary());
         if (!tier2.diagnostics().isEmpty()) {
             DiagnosticReporter reporter = new DiagnosticReporter();
@@ -160,7 +169,8 @@ public final class RegistryGenerator {
                 ? "type -> java.util.Optional.empty()"
                 : "new " + snapshot.accessorRegistry() + "()";
         RegistrySourceGenerator generator = new RegistrySourceGenerator();
-        List<String> compiledClasses = writeCompiledTemplates(stem, packageName, templates);
+        List<String> compiledClasses =
+                writeCompiledTemplates(stem, packageName, templates, typeValidator, snapshot.javaAccess());
         writeJava(moduleClass, generator.moduleSource(
                 request.moduleId(),
                 moduleClass,
@@ -225,7 +235,8 @@ public final class RegistryGenerator {
     }
 
     private List<String> writeCompiledTemplates(
-            String stem, String packageName, List<dev.harmonia.core.ast.template.Template> templates)
+            String stem, String packageName, List<dev.harmonia.core.ast.template.Template> templates,
+            TemplateTypeValidator typeValidator, Map<String, Map<String, String>> javaAccess)
             throws IOException {
         dev.harmonia.core.render.program.RenderProgramCompiler compiler =
                 new dev.harmonia.core.render.program.RenderProgramCompiler(
@@ -239,8 +250,10 @@ public final class RegistryGenerator {
         for (int index = 0; index < ordered.size(); index++) {
             String simpleName = "Harmonia" + stem + "Compiled" + index;
             String logicalPath = ordered.get(index).resource().logicalPath();
-            String source = generator.generate(compiler.compile(ordered.get(index)), packageName, simpleName);
-            String problem = fitsInAClass(source, packageName, simpleName);
+            dev.harmonia.core.render.CompiledTypes types = new dev.harmonia.core.render.CompiledTypes(
+                    typeValidator.types(), typeValidator.rootTypes(logicalPath).orElse(Map.of()), javaAccess);
+            String source = generator.generate(compiler.compile(ordered.get(index)), packageName, simpleName, types);
+            String problem = fitsInAClass(source, packageName, simpleName, request.classpath());
             if (problem != null) {
                 info.accept("Harmonia: " + logicalPath + " is too large to compile (" + problem
                         + "); it will be interpreted at runtime");
@@ -255,8 +268,12 @@ public final class RegistryGenerator {
     /** Above this many lines a renderer may exceed the JVM limit of 64 KiB of bytecode per method. */
     private static final int TRIAL_COMPILE_LINES = 3000;
 
-    /** Returns null when the generated source compiles, otherwise a short reason. */
-    static String fitsInAClass(String source, String packageName, String simpleName) throws IOException {
+    /**
+     * Returns null when the generated source compiles, otherwise a short reason. Typed renderers refer to the
+     * application's model classes, so {@code classpath} must hold them.
+     */
+    static String fitsInAClass(String source, String packageName, String simpleName, List<Path> classpath)
+            throws IOException {
         if (source.lines().count() < TRIAL_COMPILE_LINES) {
             return null;
         }
@@ -268,10 +285,13 @@ public final class RegistryGenerator {
         try {
             Path file = directory.resolve(simpleName + ".java");
             Files.writeString(file, source);
-            String classpath = codeSource(dev.harmonia.core.render.CompiledRuntime.class)
-                    + java.io.File.pathSeparator + codeSource(dev.harmonia.api.registry.CompiledTemplate.class);
+            List<String> entries = new ArrayList<>();
+            entries.add(codeSource(dev.harmonia.core.render.CompiledRuntime.class));
+            entries.add(codeSource(dev.harmonia.api.registry.CompiledTemplate.class));
+            classpath.forEach(path -> entries.add(path.toString()));
             java.io.ByteArrayOutputStream errors = new java.io.ByteArrayOutputStream();
-            int status = compiler.run(null, null, errors, "-proc:none", "-classpath", classpath,
+            int status = compiler.run(null, null, errors, "-proc:none", "-classpath",
+                    String.join(java.io.File.pathSeparator, entries),
                     "-d", directory.toString(), file.toString());
             if (status == 0) {
                 return null;
@@ -354,7 +374,16 @@ public final class RegistryGenerator {
                         readStaticTypes(data),
                         readEntryPoints(data)));
             }
-            return new Snapshot(accessorRegistry, declarations, staticTypes, entryPoints, registries);
+            Map<String, Map<String, String>> javaAccess = new java.util.TreeMap<>();
+            for (int type = 0, types = data.readInt(); type < types; type++) {
+                String signature = data.readUTF();
+                Map<String, String> members = new java.util.TreeMap<>();
+                for (int member = 0, total = data.readInt(); member < total; member++) {
+                    members.put(data.readUTF(), data.readUTF());
+                }
+                javaAccess.put(signature, members);
+            }
+            return new Snapshot(accessorRegistry, declarations, staticTypes, entryPoints, registries, javaAccess);
         }
     }
 
@@ -452,6 +481,7 @@ public final class RegistryGenerator {
             List<RegistryDiscovery.Declaration> declarations,
             List<StaticTypeContract> staticTypes,
             List<TemplateEntryPointContract> entryPoints,
-            List<RegistryDiscovery.Registry> dependencies) {
+            List<RegistryDiscovery.Registry> dependencies,
+            Map<String, Map<String, String>> javaAccess) {
     }
 }

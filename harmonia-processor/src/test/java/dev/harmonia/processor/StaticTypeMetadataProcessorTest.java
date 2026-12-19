@@ -68,6 +68,53 @@ final class StaticTypeMetadataProcessorTest {
         assertTrue(declarations.contains("new StaticType(\"fixture.Card.Item\""));
     }
 
+    @Test
+    void static_metadata_records_the_java_member_reading_each_property() throws IOException {
+        Path output = compile("""
+                package fixture;
+                import dev.harmonia.api.*;
+                import java.util.*;
+                @Component(name="card", template="card.html")
+                public record Card(@Parameter Line line, @Parameter Bean bean, @Parameter Box<Line> box,
+                                   @Parameter Attributes attributes, @Parameter Label label) {
+                  public record Line(String name) {
+                    @TemplateCallable public String format(String prefix) { return prefix + name; }
+                  }
+                  public static class Bean {
+                    public String code;
+                    public String getTitle() { return ""; }
+                    public boolean isActive() { return true; }
+                  }
+                  public record Box<T>(T content) {}
+                  public static class Attributes extends HashMap<String, String> {
+                    public String getKind() { return ""; }
+                  }
+                  public static final class Label implements CharSequence {
+                    public String getText() { return ""; }
+                    public int length() { return 0; }
+                    public char charAt(int index) { return 'x'; }
+                    public CharSequence subSequence(int start, int end) { return this; }
+                  }
+                }
+                """);
+
+        String declarations = Files.readString(
+                output.resolve("dev/harmonia/generated/HarmoniaComponentDeclarationRegistry.java"));
+        assertTrue(declarations.contains("String returnType,String javaAccess"), declarations);
+        assertTrue(declarations.contains("new StaticMember(\"name\",\"PROPERTY\",java.util.List.of(),\"java.lang.String\",\"name()\")"), declarations);
+        assertTrue(declarations.contains("new StaticMember(\"title\",\"PROPERTY\",java.util.List.of(),\"java.lang.String\",\"getTitle()\")"), declarations);
+        assertTrue(declarations.contains("new StaticMember(\"active\",\"PROPERTY\",java.util.List.of(),\"boolean\",\"isActive()\")"), declarations);
+        assertTrue(declarations.contains("new StaticMember(\"code\",\"PROPERTY\",java.util.List.of(),\"java.lang.String\",\"code\")"), declarations);
+        assertTrue(declarations.contains("\"format\",\"METHOD\",java.util.List.of(\"java.lang.String\"),\"java.lang.String\",\"\")"),
+                "callable methods are never read directly: " + declarations);
+        assertTrue(declarations.contains("new StaticMember(\"content\",\"PROPERTY\",java.util.List.of(),\"T\",\"\")"),
+                "generic types keep the accessor path: " + declarations);
+        assertTrue(declarations.contains("new StaticMember(\"kind\",\"PROPERTY\",java.util.List.of(),\"java.lang.String\",\"\")"),
+                "maps are read by special rules: " + declarations);
+        assertTrue(declarations.contains("new StaticMember(\"text\",\"PROPERTY\",java.util.List.of(),\"java.lang.String\",\"\")"),
+                "character sequences are read by special rules: " + declarations);
+    }
+
     private static Path compile(String source) throws IOException {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         Path output = Path.of("build", "static-metadata-processor-test");

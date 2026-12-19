@@ -131,7 +131,7 @@ public class GenerateMojo extends AbstractMojo {
         }
     }
 
-    private void generate(Path snapshot, Path sources, Path resources) throws IOException {
+    private void generate(Path snapshot, Path sources, Path resources) throws IOException, MojoExecutionException {
         List<String> roots = templateRoots == null || templateRoots.isEmpty()
                 ? List.of("src/main/resources") : templateRoots;
         Path base = project.getBasedir().toPath();
@@ -144,7 +144,8 @@ public class GenerateMojo extends AbstractMojo {
                         snapshot,
                         sources,
                         resources,
-                        maxDynamicPercent),
+                        maxDynamicPercent,
+                        projectClasspath().stream().map(Path::of).toList()),
                 getLog()::info).generate();
     }
 

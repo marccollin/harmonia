@@ -15,6 +15,17 @@ templates or in the application.
 - Component calls: parameter expressions, the content of `comp:fill` and the implicit slot content are
   generated; `comp:slot` renders the supplied content or its fallback.
 
+### Typed property reads
+
+When the build knows the type of a value, from a component's `@Parameter` types or a page's
+`@TemplateEntryPoint`, and that type is a non-generic model class with a generated accessor, the renderer
+reads its properties with a direct Java call (`order.number()`) instead of going through the accessor.
+Each direct call is guarded by an exact-class check: a `null`, a subclass, or any other value takes the
+accessor path, which is the one the interpreter uses, so the output and the unresolved-value behaviour do
+not change. Loop variables get the element type of the collection they iterate, and `comp:with` bindings
+the type of their expression. Types from other modules, and maps, map entries and character sequences,
+are still read through their accessor.
+
 ## What stays interpreted
 
 Method calls, indexes, `@{...}` URLs, `#{...}` messages, `comp:raw` and a `comp:switch` with more than about 150 child
