@@ -192,6 +192,11 @@ public final class CompiledProgramGenerator {
         private final Map<String, TypeRef> localTypes = new HashMap<>();
         private final CompiledTypes typed;
         private Map<String, String> rootLocals = new LinkedHashMap<>();
+        /**
+         * In a fragment, the static types of the variables of the enclosing scopes, by template name: the
+         * fragment reads them from the caller's frame, where they are the same variables.
+         */
+        private Map<String, TypeRef> outerTypes = Map.of();
         private final List<Integer> fragmentSites = new ArrayList<>();
         private final List<Integer> fragmentLengths = new ArrayList<>();
         private final Map<String, String> decimals = new LinkedHashMap<>();
@@ -214,6 +219,9 @@ public final class CompiledProgramGenerator {
                 if (scope.containsKey(variable.name())) {
                     String local = scope.get(variable.name());
                     return local == null ? null : localTypes.get(local);
+                }
+                if (outerTypes.containsKey(variable.name())) {
+                    return outerTypes.get(variable.name());
                 }
                 return typed.roots().get(variable.name());
             }
@@ -346,7 +354,7 @@ public final class CompiledProgramGenerator {
                     }
                     type = localTypes.get(local);
                 } else {
-                    type = typed.roots().get(name);
+                    type = outerTypes.containsKey(name) ? outerTypes.get(name) : typed.roots().get(name);
                     local = rootLocals.get(name);
                     if (local == null) {
                         local = "r" + rootLocals.size();
@@ -676,7 +684,11 @@ public final class CompiledProgramGenerator {
             StringBuilder savedPending = pending;
             Map<String, String> savedScope = scope;
             Map<String, String> savedRoots = rootLocals;
+            Map<String, TypeRef> savedOuterTypes = outerTypes;
             int savedSite = site;
+            Map<String, TypeRef> visible = new HashMap<>(outerTypes);
+            scope.forEach((name, local) -> visible.put(name, local == null ? null : localTypes.get(local)));
+            outerTypes = visible;
             code = new StringBuilder();
             pending = new StringBuilder();
             scope = new HashMap<>();
@@ -691,6 +703,7 @@ public final class CompiledProgramGenerator {
             pending = savedPending;
             scope = savedScope;
             rootLocals = savedRoots;
+            outerTypes = savedOuterTypes;
             site = savedSite;
             int index = fragmentSites.size();
             fragmentSites.add(starts.get(0));
