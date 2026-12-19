@@ -210,7 +210,11 @@ final class RenderPreparation {
             String source = parsed.expressions()[index];
             parsedExpressions[index] = source.startsWith("#{") ? null : expressions.parse(source, attribute.span());
         }
-        return new WithSpec(parsed.names(), parsed.expressions(), parsedExpressions);
+        String[] names = parsed.names().clone();
+        for (int index = 0; index < names.length; index++) {
+            names[index] = names[index].intern();
+        }
+        return new WithSpec(names, parsed.expressions(), parsedExpressions);
     }
 
     record WithSpec(String[] names, String[] sources, Expression[] expressions) {
@@ -228,9 +232,10 @@ final class RenderPreparation {
             throw new RenderingException("Invalid comp:each variable");
         }
         String source = split[1].trim();
+        // Names are interned: frame lookups compare them by identity first.
         return new EachSpec(
-                item,
-                names.length == 2 ? names[1].trim() : item + "State",
+                item.intern(),
+                (names.length == 2 ? names[1].trim() : item + "State").intern(),
                 source,
                 prepareExpression ? expressions.parse(source, attribute.span()) : null);
     }

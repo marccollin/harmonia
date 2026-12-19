@@ -136,7 +136,9 @@ generated calls avoid reflective model access at runtime.
 emits a registry mapping exact model `Class<?>` objects to those generated accessors.
 [`DeclarationRegistryGenerator`](../harmonia-processor/src/main/java/dev/harmonia/processor/registry/DeclarationRegistryGenerator.java)
 emits a separate build-only Java class containing component declarations, static member signatures,
-entry-point roots, and the accessor registry's class name. This intermediate class is input to
+entry-point roots, and the accessor registry's class name. For each property it also records the Java
+member that reads it (`number()`, `isActive()`, a public field), so that generated renderers can call it
+directly when the property's static type is known. This intermediate class is input to
 Gradle validation; it is not the registry the application uses to render.
 
 ### 2. Gradle discovers template and dependency inputs
@@ -285,7 +287,8 @@ converge on `HarmoniaTemplateEngine.renderTemplate`.
 `HarmoniaTemplateEngine.renderTemplate` finds the prebuilt `RenderProgram` and invokes
 `RenderProgramExecutor.execute`. The executor makes a `RenderFrame` from context variables.
 `RenderFrame` maintains nested scopes for loop variables, `comp:with` locals, and component
-parameters.
+parameters. A loop layer holds the current item and its position; the loop state object
+(`index`, `count`, `first`, ...) is only built when an expression reads it.
 
 For each instruction, `RenderProgramExecutor` writes literal text/comments/doctypes, or handles an
 element. On ordinary elements it applies structural behavior in order: `comp:each`, `comp:with`,

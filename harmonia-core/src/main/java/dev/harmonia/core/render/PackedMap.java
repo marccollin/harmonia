@@ -17,7 +17,10 @@ final class PackedMap<V> extends AbstractMap<String, V> {
     private final Object[] values;
     private final int size;
 
-    /** Takes ownership of the arrays; the first {@code size} keys must be distinct and non-null. */
+    /**
+     * Never writes to the arrays, so a call site may share {@code keys}; {@code values} must not change
+     * afterwards. The first {@code size} keys must be distinct and non-null.
+     */
     PackedMap(String[] keys, Object[] values, int size) {
         this.keys = keys;
         this.values = values;
