@@ -63,7 +63,10 @@ public final class RegistryGenerator {
             }
         }
 
-        /** A request without the application classpath: oversized renderers are then never trial-compiled. */
+        /**
+         * A request without the application classpath: model classes are then not visible to the trial
+         * compilation, so renderers are generated without direct property reads.
+         */
         public Request(String moduleId, int registryMajor, int registryMinor, List<Path> templateRoots,
                 Path discoveryFile, Path sourceDirectory, Path serviceDirectory, int maxDynamicPercent) {
             this(moduleId, registryMajor, registryMinor, templateRoots, discoveryFile, sourceDirectory,
@@ -246,13 +249,36 @@ public final class RegistryGenerator {
         List<dev.harmonia.core.ast.template.Template> ordered = templates.stream()
                 .sorted(java.util.Comparator.comparing(template -> template.resource().logicalPath()))
                 .toList();
-        List<String> classes = new ArrayList<>();
+        String[] names = new String[ordered.size()];
+        String[] sources = new String[ordered.size()];
+        String[] untyped = new String[ordered.size()];
+        Map<String, String> typedSources = new java.util.LinkedHashMap<>();
         for (int index = 0; index < ordered.size(); index++) {
-            String simpleName = "Harmonia" + stem + "Compiled" + index;
+            names[index] = "Harmonia" + stem + "Compiled" + index;
             String logicalPath = ordered.get(index).resource().logicalPath();
+            dev.harmonia.core.render.program.RenderProgram program = compiler.compile(ordered.get(index));
             dev.harmonia.core.render.CompiledTypes types = new dev.harmonia.core.render.CompiledTypes(
                     typeValidator.types(), typeValidator.rootTypes(logicalPath).orElse(Map.of()), javaAccess);
-            String source = generator.generate(compiler.compile(ordered.get(index)), packageName, simpleName, types);
+            sources[index] = generator.generate(program, packageName, names[index], types);
+            untyped[index] = generator.generate(program, packageName, names[index]);
+            if (!sources[index].equals(untyped[index])) {
+                typedSources.put(names[index], sources[index]);
+            }
+        }
+        // Direct reads name the application's model classes. If a renderer does not compile against them, it
+        // is regenerated without direct reads rather than breaking the build or losing compiled mode.
+        Map<String, String> typedProblems = trialCompile(typedSources, request.classpath());
+        List<String> classes = new ArrayList<>();
+        for (int index = 0; index < ordered.size(); index++) {
+            String simpleName = names[index];
+            String logicalPath = ordered.get(index).resource().logicalPath();
+            String source = sources[index];
+            String typedProblem = typedProblems.get(simpleName);
+            if (typedProblem != null) {
+                info.accept("Harmonia: " + logicalPath + " does not compile with direct property reads ("
+                        + typedProblem + "); it is generated without them");
+                source = untyped[index];
+            }
             String problem = fitsInAClass(source, packageName, simpleName, request.classpath());
             if (problem != null) {
                 info.accept("Harmonia: " + logicalPath + " is too large to compile (" + problem
@@ -263,6 +289,71 @@ public final class RegistryGenerator {
             classes.add(packageName + "." + simpleName);
         }
         return classes;
+    }
+
+    /**
+     * Compiles the given renderers, keyed by simple name, in one compiler run, and returns the first error of
+     * each one that fails. Without a system compiler none can be checked, so all are reported.
+     */
+    static Map<String, String> trialCompile(Map<String, String> sources, List<Path> classpath) throws IOException {
+        Map<String, String> problems = new java.util.LinkedHashMap<>();
+        if (sources.isEmpty()) {
+            return problems;
+        }
+        javax.tools.JavaCompiler compiler = javax.tools.ToolProvider.getSystemJavaCompiler();
+        if (compiler == null) {
+            sources.keySet().forEach(name -> problems.put(name, "no Java compiler available to check them"));
+            return problems;
+        }
+        Path directory = Files.createTempDirectory("harmonia-typed-trial");
+        try {
+            List<String> arguments = new ArrayList<>(List.of("-proc:none", "-classpath",
+                    trialClasspath(classpath), "-d", directory.toString()));
+            Map<String, String> namesByFile = new java.util.HashMap<>();
+            for (Map.Entry<String, String> entry : sources.entrySet()) {
+                Path file = directory.resolve(entry.getKey() + ".java");
+                Files.writeString(file, entry.getValue());
+                arguments.add(file.toString());
+                namesByFile.put(file.toUri().getPath(), entry.getKey());
+            }
+            javax.tools.DiagnosticCollector<javax.tools.JavaFileObject> diagnostics =
+                    new javax.tools.DiagnosticCollector<>();
+            try (javax.tools.StandardJavaFileManager files = compiler.getStandardFileManager(diagnostics, null, null)) {
+                List<String> options = arguments.subList(0, 5);
+                Iterable<? extends javax.tools.JavaFileObject> units = files.getJavaFileObjectsFromStrings(
+                        arguments.subList(5, arguments.size()));
+                if (Boolean.TRUE.equals(compiler.getTask(null, files, diagnostics, options, null, units).call())) {
+                    return problems;
+                }
+            }
+            for (javax.tools.Diagnostic<? extends javax.tools.JavaFileObject> diagnostic : diagnostics.getDiagnostics()) {
+                if (diagnostic.getKind() != javax.tools.Diagnostic.Kind.ERROR) continue;
+                String name = diagnostic.getSource() == null ? null
+                        : namesByFile.get(diagnostic.getSource().toUri().getPath());
+                String message = diagnostic.getMessage(java.util.Locale.ROOT).lines().map(String::strip)
+                        .collect(Collectors.joining(" "));
+                if (name != null) {
+                    problems.putIfAbsent(name, message);
+                }
+            }
+            if (problems.isEmpty()) {
+                // The run failed without blaming one of the renderers: none of them can be trusted.
+                sources.keySet().forEach(name -> problems.put(name, "compilation failed"));
+            }
+            return problems;
+        } finally {
+            try (java.util.stream.Stream<Path> walk = Files.walk(directory)) {
+                walk.sorted(java.util.Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
+            }
+        }
+    }
+
+    private static String trialClasspath(List<Path> classpath) {
+        List<String> entries = new ArrayList<>();
+        entries.add(codeSource(dev.harmonia.core.render.CompiledRuntime.class));
+        entries.add(codeSource(dev.harmonia.api.registry.CompiledTemplate.class));
+        classpath.forEach(path -> entries.add(path.toString()));
+        return String.join(java.io.File.pathSeparator, entries);
     }
 
     /** Above this many lines a renderer may exceed the JVM limit of 64 KiB of bytecode per method. */
@@ -285,13 +376,8 @@ public final class RegistryGenerator {
         try {
             Path file = directory.resolve(simpleName + ".java");
             Files.writeString(file, source);
-            List<String> entries = new ArrayList<>();
-            entries.add(codeSource(dev.harmonia.core.render.CompiledRuntime.class));
-            entries.add(codeSource(dev.harmonia.api.registry.CompiledTemplate.class));
-            classpath.forEach(path -> entries.add(path.toString()));
             java.io.ByteArrayOutputStream errors = new java.io.ByteArrayOutputStream();
-            int status = compiler.run(null, null, errors, "-proc:none", "-classpath",
-                    String.join(java.io.File.pathSeparator, entries),
+            int status = compiler.run(null, null, errors, "-proc:none", "-classpath", trialClasspath(classpath),
                     "-d", directory.toString(), file.toString());
             if (status == 0) {
                 return null;

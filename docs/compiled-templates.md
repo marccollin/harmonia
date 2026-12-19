@@ -26,6 +26,10 @@ not change. Loop variables get the element type of the collection they iterate, 
 the type of their expression. Types from other modules, and maps, map entries and character sequences,
 are still read through their accessor.
 
+The build compiles the renderers that use direct reads against the application's classpath, in one
+compiler run. A renderer that does not compile this way is generated again without direct reads, and the
+build logs why; the template stays compiled and the build does not fail.
+
 ## What stays interpreted
 
 Method calls, indexes, `@{...}` URLs, `#{...}` messages, `comp:raw` and a `comp:switch` with more than about 150 child
@@ -76,15 +80,16 @@ In-process rendering, 200 rows, compared with the interpreter:
 | `orders.html` (no components) | about 4.7x |
 | `orders-components.html` (components and slots) | about 5.0x to 5.3x |
 
-Through Spring MVC and HTTP (wrk, 200 rows, JDK 27), where Tomcat and Spring add a fixed cost:
+Through Spring MVC and HTTP (wrk, 200 rows, JDK 27, `-Xms1g -Xmx1g`, the runner's default settings), where
+Tomcat and Spring add a fixed cost:
 
 | Engine | Requests/s | Allocation per request |
 |---|---|---|
-| Harmonia, compiled | about 16 800 | 115 KiB |
-| Harmonia, interpreted | about 11 000 | 139 KiB |
-| jte (precompiled) | about 20 300 | 142 KiB |
-| Thim | about 21 200 | 151 KiB |
-| Thymeleaf | about 2 000 | 1 918 KiB |
+| Harmonia, compiled | about 33 800 | 111 KiB |
+| Harmonia, interpreted | about 15 600 | 120 KiB |
+| jte (precompiled) | about 31 300 | 142 KiB |
+| Thim | about 34 100 | 151 KiB |
+| Thymeleaf | about 2 600 | 1 918 KiB |
 
 Results depend on the template, the JVM and the hardware; measure with your own pages. To reproduce them,
 see the [benchmark README](../benchmarks/spring-boot/README.md): `/benchmark/harmonia` is compiled,
