@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- Compiled mode: properties of values whose type the build knows (`@Parameter`, `@TemplateEntryPoint`, loop
+  variables over typed collections) are read with direct Java calls, guarded by an exact-class check that
+  falls back to the generated accessor. About 30% faster and 37% less allocation on the benchmark page.
+- The annotation processor records, in the build-only declaration registry, which Java member reads each
+  property. Declaration registries from older processors still work, without typed reads.
+- Oversized compiled renderers are trial-compiled against the application classpath.
+
 ## [0.5.0] - 2026-12-17
 
 ### Added

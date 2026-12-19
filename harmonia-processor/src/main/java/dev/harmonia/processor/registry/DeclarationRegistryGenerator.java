@@ -11,22 +11,31 @@ import java.io.Writer;
 import java.util.Comparator;
 import java.util.List;
 import javax.annotation.processing.Filer;
+import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.TypeParameterElement;
 import javax.lang.model.type.TypeMirror;
+import javax.lang.model.util.Elements;
+import javax.lang.model.util.Types;
 import javax.tools.JavaFileObject;
 
 /** Emits build-only Java declarations; final component registries are generated after template validation. */
 public final class DeclarationRegistryGenerator {
     private final Filer filer;
+    private final Elements elements;
+    private final Types types;
 
     /**
      * Creates a generator that writes registry sources through the annotation-processing filer.
      *
      * @param filer annotation-processing filer used to create source files
+     * @param elements element utilities of the current compilation
+     * @param types type utilities of the current compilation
      */
-    public DeclarationRegistryGenerator(Filer filer) {
+    public DeclarationRegistryGenerator(Filer filer, Elements elements, Types types) {
         this.filer = filer;
+        this.elements = elements;
+        this.types = types;
     }
 
     /**
@@ -89,7 +98,8 @@ public final class DeclarationRegistryGenerator {
                         if (argument != 0) writer.append(",");
                         writer.append("\"").append(escape(member.arguments().get(argument).toString())).append("\"");
                     }
-                    writer.append("),\"").append(escape(member.returnType().toString())).append("\")");
+                    writer.append("),\"").append(escape(member.returnType().toString())).append("\",\"")
+                            .append(escape(javaAccess(model, member))).append("\")");
                 }
                 writer.append("))");
             }
@@ -116,7 +126,7 @@ public final class DeclarationRegistryGenerator {
                     .append("public record Declaration(String name,String javaType,String template,java.util.List<Parameter> parameters){}\n")
                     .append("public record Parameter(String name,String type,boolean required,boolean hasDefault,String defaultValue){}\n")
                     .append("public record StaticType(String typeSignature,java.util.List<StaticMember> members){}\n")
-                    .append("public record StaticMember(String name,String kind,java.util.List<String> argumentTypes,String returnType){}\n")
+                    .append("public record StaticMember(String name,String kind,java.util.List<String> argumentTypes,String returnType,String javaAccess){}\n")
                     .append("public record EntryPoint(String templatePath,String modelType,java.util.List<Root> roots){}\n")
                     .append("public record Root(String name,String type,boolean required){}\n")
                     .append("private ").append(className).append("(){}\n}\n");
@@ -127,6 +137,32 @@ public final class DeclarationRegistryGenerator {
      * The declared type with its type parameters and their bounds, such as {@code example.Page<T extends
      * example.Item>}, so validation can read a member of type {@code T} on a raw or wildcard use.
      */
+    /**
+     * How generated code may read {@code member} directly: the Java member the generated accessor calls
+     * ({@code name()} or {@code name}), or an empty string when it must go through the accessor. Types that
+     * the runtime reads by special rules (maps, map entries, character sequences) are left out, as are
+     * generic types, whose properties a compiled renderer reads through their accessor.
+     */
+    private String javaAccess(AccessorModelBuilder.AccessorModel model, AccessorModelBuilder.AccessorMember member) {
+        if (member.kind() != AccessorModelBuilder.Kind.PROPERTY || !model.type().getTypeParameters().isEmpty()
+                || readBySpecialRules(model.type())) {
+            return "";
+        }
+        ElementKind kind = member.element().getKind();
+        String name = member.element().getSimpleName().toString();
+        return kind == ElementKind.METHOD || kind == ElementKind.RECORD_COMPONENT ? name + "()" : name;
+    }
+
+    private boolean readBySpecialRules(TypeElement type) {
+        for (String special : new String[] {"java.util.Map", "java.util.Map.Entry", "java.lang.CharSequence"}) {
+            TypeElement element = elements.getTypeElement(special);
+            if (element != null && types.isAssignable(types.erasure(type.asType()), types.erasure(element.asType()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static String typeSignature(TypeElement type) {
         List<? extends TypeParameterElement> parameters = type.getTypeParameters();
         if (parameters.isEmpty()) {

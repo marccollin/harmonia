@@ -86,7 +86,8 @@ public abstract class GenerateHarmoniaRegistrySources extends DefaultTask {
                             temporary,
                             getSourceDirectory().get().getAsFile().toPath(),
                             getServiceDirectory().get().getAsFile().toPath(),
-                            getMaxDynamicPercent().get()),
+                            getMaxDynamicPercent().get(),
+                            getDiscoveryClasspath().getFiles().stream().map(File::toPath).toList()),
                     message -> getLogger().lifecycle(message)).generate();
         } catch (RegistryGenerator.GenerationException exception) {
             throw new GradleException(exception.getMessage(), exception.getCause());
