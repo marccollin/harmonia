@@ -1,6 +1,6 @@
 package dev.harmonia.spring;
 
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.harmonia.api.registry.ComponentRegistry;
@@ -11,6 +11,7 @@ import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
+import org.springframework.core.env.Environment;
 import org.springframework.context.annotation.Bean;
 import org.springframework.stereotype.Controller;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -25,11 +26,12 @@ class SpringWebFluxIntegrationTest {
     private ApplicationContext context;
 
     @Autowired
-    private WebTestClient http;
+    private Environment environment;
 
     @Test
     void spring_boot_detects_a_reactive_application_without_the_servlet_stack() {
-        assertInstanceOf(org.springframework.boot.web.reactive.context.ReactiveWebApplicationContext.class, context);
+        // The context class moved packages between Spring Boot 3 and 4, so it is matched by name.
+        assertTrue(context.getClass().getName().contains("Reactive"), context.getClass().getName());
         assertThrows(ClassNotFoundException.class,
                 () -> Class.forName("org.springframework.web.servlet.DispatcherServlet"));
         assertThrows(ClassNotFoundException.class, () -> Class.forName("jakarta.servlet.http.HttpServletResponse"));
@@ -37,6 +39,8 @@ class SpringWebFluxIntegrationTest {
 
     @Test
     void renders_a_view_with_an_asynchronous_model_attribute() {
+        WebTestClient http = WebTestClient.bindToServer()
+                .baseUrl("http://localhost:" + environment.getProperty("local.server.port")).build();
         String body = http.get().uri("/greeting").exchange()
                 .expectStatus().isOk()
                 .expectHeader().contentTypeCompatibleWith("text/html")

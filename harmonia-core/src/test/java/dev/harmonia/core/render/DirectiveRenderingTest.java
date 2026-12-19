@@ -1,6 +1,7 @@
 package dev.harmonia.core.render;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.harmonia.api.render.RenderContext;
 import dev.harmonia.core.HarmoniaTemplateEngine;
@@ -72,5 +73,88 @@ final class DirectiveRenderingTest {
         assertEquals(
                 "<p>true|false</p><p>true</p>",
                 engine.renderTemplate("page.html", RenderContext.strict(Map.of("a", 2, "b", 5))));
+    }
+
+    @Test
+    void iterating_a_map_exposes_key_and_value_of_each_entry() {
+        HarmoniaTemplateEngine engine = HarmoniaTemplateEngine.fromStrings(Map.of(
+                "page.html",
+                "<i comp:each=\"e, st : ${prices}\">${st.index}:${e.key}=${e.value};</i>"));
+
+        assertEquals(
+                "<i>0:a=1;</i><i>1:b=2;</i>",
+                engine.renderTemplate("page.html", RenderContext.strict(Map.of(
+                        "prices", new java.util.LinkedHashMap<>(java.util.Map.of("a", 1)) {
+                            {
+                                put("b", 2);
+                            }
+                        }))));
+    }
+
+    @Test
+    void map_values_iterates_the_values_of_a_map() {
+        HarmoniaTemplateEngine engine = HarmoniaTemplateEngine.fromStrings(Map.of(
+                "page.html", "<i comp:each=\"v : ${prices.values()}\">${v};</i>${prices.values().size()}"
+                        + "<b comp:if=\"${prices.containsKey('a')}\">has</b><b comp:if=\"${prices.containsKey('z')}\">no</b>"
+                        + "<u comp:if=\"${prices.containsValue(7)}\">v7</u><u comp:if=\"${prices.containsValue(8)}\">v8</u>"));
+
+        assertEquals(
+                "<i>7;</i>1<b>has</b><u>v7</u>",
+                engine.renderTemplate("page.html", RenderContext.strict(Map.of("prices", Map.of("a", 7)))));
+    }
+
+    @Test
+    void map_key_set_get_and_is_empty_render() {
+        HarmoniaTemplateEngine engine = HarmoniaTemplateEngine.fromStrings(Map.of(
+                "page.html", "<i comp:each=\"k : ${prices.keySet()}\">${k};</i>${prices.get('a')}${prices.get(1)}"
+                        + "<b comp:if=\"${prices.isEmpty()}\">e</b><b comp:if=\"${not prices.isEmpty()}\">n</b>"));
+
+        assertEquals(
+                "<i>a;</i>7<b>n</b>",
+                engine.renderTemplate("page.html", RenderContext.strict(Map.of("prices", Map.of("a", 7)))));
+    }
+
+    @Test
+    void map_index_matches_numeric_keys_across_types() {
+        HarmoniaTemplateEngine engine = HarmoniaTemplateEngine.fromStrings(Map.of(
+                "page.html", "${names[1]}"));
+
+        assertEquals(
+                "one",
+                engine.renderTemplate("page.html", RenderContext.strict(Map.of("names", Map.of(1, "one")))));
+        assertThrows(
+                RuntimeException.class,
+                () -> HarmoniaTemplateEngine.fromStrings(Map.of("page.html", "${names[9]}"))
+                        .renderTemplate("page.html", RenderContext.strict(Map.of("names", Map.of(1, "one")))));
+    }
+
+    @Test
+    void arrays_of_primitives_and_objects_are_iterated_and_indexed() {
+        HarmoniaTemplateEngine engine = HarmoniaTemplateEngine.fromStrings(Map.of(
+                "page.html", "<i comp:each=\"n : ${grades}\">${n};</i>${grades[1]}"
+                        + "<u comp:if=\"${none}\">e</u><u comp:unless=\"${none}\">n</u>"
+                        + "<s comp:each=\"w : ${words}\">${w}</s>"));
+
+        assertEquals(
+                "<i>10;</i><i>20;</i>20<u>n</u><s>a</s><s>b</s>",
+                engine.renderTemplate("page.html", RenderContext.strict(Map.of(
+                        "grades", new int[] {10, 20}, "none", new int[0], "words", new String[] {"a", "b"}))));
+        assertThrows(
+                RuntimeException.class,
+                () -> HarmoniaTemplateEngine.fromStrings(Map.of("page.html", "${grades[3]}"))
+                        .renderTemplate("page.html", RenderContext.strict(Map.of("grades", new int[] {10, 20}))));
+    }
+
+    @Test
+    void list_contains_and_is_empty_render() {
+        HarmoniaTemplateEngine engine = HarmoniaTemplateEngine.fromStrings(Map.of(
+                "page.html", "<b comp:if=\"${nums.contains(2)}\">has</b><b comp:if=\"${nums.contains(9)}\">no</b>"
+                        + "<i comp:if=\"${nums.isEmpty()}\">e</i><i comp:if=\"${not nums.isEmpty()}\">n</i>"
+                        + "<u comp:if=\"${names.contains('a')}\">a</u>"));
+
+        assertEquals(
+                "<b>has</b><i>n</i><u>a</u>",
+                engine.renderTemplate(
+                        "page.html", RenderContext.strict(Map.of("nums", java.util.List.of(1, 2), "names", java.util.List.of("a")))));
     }
 }

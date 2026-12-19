@@ -60,6 +60,86 @@ final class TemplateTypeValidatorDirectiveTest {
     }
 
     @Test
+    void types_map_entries_with_key_and_value_in_loops() {
+        String source = """
+                <i comp:each="entry : ${prices}" comp:text="${entry.key.length}"></i>
+                <i comp:each="entry : ${byName}" comp:text="${entry.value.name}"></i>
+                <i comp:each="entry : ${raw}" comp:text="${entry.anything}"></i>
+                """;
+        var report = validator(
+                parameter("prices", "java.util.Map<java.lang.String,java.lang.Integer>"),
+                parameter("byName", "java.util.Map<java.lang.String,example.Product>"),
+                parameter("raw", "java.util.Map"))
+                .validate(List.of(template(source)));
+
+        assertEquals(List.of(), report.diagnostics());
+    }
+
+    @Test
+    void types_map_values_as_a_collection_of_the_value_type() {
+        var report = validator(parameter("byName", "java.util.Map<java.lang.String,example.Product>"))
+                .validate(List.of(template(
+                        "<i comp:each=\"p : ${byName.values()}\" comp:text=\"${p.name}\"></i>"
+                                + "<i comp:each=\"p : ${byName.values()}\" comp:text=\"${p.missing}\"></i>")));
+
+        assertEquals(1, report.diagnostics().size());
+        assertEquals(DiagnosticCode.UNKNOWN_MEMBER, report.diagnostics().get(0).code());
+    }
+
+    @Test
+    void types_map_contains_key_as_boolean_and_checks_the_key_type() {
+        var report = validator(parameter("byName", "java.util.Map<java.lang.String,example.Product>"))
+                .validate(List.of(template(
+                        "<i comp:if=\"${byName.containsKey('a')}\">x</i>"
+                                + "<i comp:if=\"${byName.containsKey(1)}\">y</i>")));
+
+        assertEquals(1, report.diagnostics().size());
+    }
+
+    @Test
+    void types_map_contains_value_against_the_value_type() {
+        var report = validator(parameter("sizes", "java.util.Map<java.lang.String,java.lang.Integer>"))
+                .validate(List.of(template(
+                        "<i comp:if=\"${sizes.containsValue(5)}\">x</i>"
+                                + "<i comp:if=\"${sizes.containsValue('a')}\">y</i>")));
+
+        assertEquals(1, report.diagnostics().size());
+    }
+
+    @Test
+    void types_map_key_set_get_and_is_empty() {
+        var report = validator(parameter("byName", "java.util.Map<java.lang.String,example.Product>"))
+                .validate(List.of(template(
+                        "<i comp:each=\"k : ${byName.keySet()}\" comp:text=\"${k.missing}\"></i>"
+                                + "<i comp:text=\"${byName.get('a').name}\"></i>"
+                                + "<i comp:if=\"${byName.isEmpty()}\">x</i>"
+                                + "<i comp:text=\"${byName.get('a').missing}\"></i>"
+                                + "<i comp:text=\"${byName.get(1)}\"></i>")));
+
+        assertEquals(3, report.diagnostics().size());
+    }
+
+    @Test
+    void types_list_contains_and_is_empty() {
+        var report = validator(parameter("tags", "java.util.List<java.lang.String>"))
+                .validate(List.of(template(
+                        "<i comp:if=\"${tags.contains('a') and (not tags.isEmpty())}\">x</i>"
+                                + "<i comp:if=\"${tags.contains(1)}\">y</i>")));
+
+        assertEquals(1, report.diagnostics().size());
+    }
+
+    @Test
+    void rejects_unknown_members_on_typed_map_entries() {
+        var report = validator(parameter("byName", "java.util.Map<java.lang.String,example.Product>"))
+                .validate(List.of(template(
+                        "<i comp:each=\"e : ${byName}\" comp:text=\"${e.value.missing}\"></i>"
+                                + "<i comp:each=\"e : ${byName}\" comp:text=\"${e.other}\"></i>")));
+
+        assertEquals(2, report.diagnostics().size());
+    }
+
+    @Test
     void reports_unknown_loop_element_members_in_scoped_content() {
         var report = validator(parameter("products", "java.util.List<example.Product>"))
                 .validate(List.of(template(

@@ -61,6 +61,35 @@ other values are true. Elvis (`left ?: fallback`) checks only whether `left` is 
 returns the value after `?` when true, or after `:` when false. Both forms evaluate only the
 selected result; `and` and `or` also short-circuit.
 
+### Built-in members of arrays, lists, maps, and text
+
+JDK types have no generated accessors, so Harmonia supports a fixed set of read-only members on them.
+Any other method on these types is not available; use a `@TemplateCallable` method on your own model.
+
+| Type | Supported | Example |
+|---|---|---|
+| Array, `List` | `[index]` (out of range is unresolved), `comp:each` | `${items[0].name}` |
+| `Collection` (`List`, `Set`) | `size()`, `isEmpty()`, `contains(value)`, truthiness (empty is false) | `${items.contains('a')}` |
+| `CharSequence` (`String`) | `length` (property), `size()`, `[index]` (one-character string) | `${name.length}` |
+| `Map` | `[key]`, `.key` (when the key is a name), `size()`, `isEmpty()`, `get(key)`, `containsKey(key)`, `containsValue(value)`, `keySet()`, `values()` | `${prices.containsKey('a')}` |
+| `Map.Entry` (one element of a map loop) | `key`, `value` | `${e.key}=${e.value}` |
+
+Looping over a map with `comp:each` yields its entries, in the map's iteration order:
+
+```html
+<p comp:each="e, st : ${prices}">${st.index}: ${e.key} = ${e.value}</p>
+<li comp:each="v : ${prices.values()}">${v}</li>
+```
+
+On a typed `Map<K, V>`, `e` is a `Map.Entry<K, V>`, `keySet()` is a `Set<K>`, `values()` is a
+`Collection<V>`, and `get(key)` is a `V`. Validation checks the type of the argument of `get` and
+`containsKey` against `K`, and of `containsValue` against `V`. A raw `Map` stays dynamic.
+
+`get`, `containsKey`, `containsValue`, `contains`, and `[key]` compare numbers by value, like `==`: `${counts.get(3)}` finds
+an `Integer` key `3` even though the literal `3` is a decimal number. `get` returns `null` when the key
+is absent, whereas `[key]` and `.key` are unresolved. These members only read: there is no `put` or
+`remove`. `m[1]` on a `Map<Integer, V>` does not yet apply the numeric comparison.
+
 ## Directives
 
 Directives use the `comp:` prefix and are written on ordinary HTML elements.
@@ -274,6 +303,7 @@ See the [validation guide](validation.md) for validation stages and the diagnost
 ## Further reference
 
 - [Technical walkthrough: build pipeline, runtime, classes, and diagrams](technical-reference.md)
+- [Template walkthrough: what each class does for one `comp:each` loop over a map](template-walkthrough.md)
 - [Runnable syntax showcase](../samples/spring-components-library/src/main/resources/views/syntax.html)
 - [Grammar and compatibility contract](grammar.md)
 - [Component and typed-view authoring](components.md)

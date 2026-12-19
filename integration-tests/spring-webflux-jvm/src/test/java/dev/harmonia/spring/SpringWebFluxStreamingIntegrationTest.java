@@ -8,6 +8,7 @@ import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Controller;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.ui.Model;
@@ -18,10 +19,13 @@ import org.springframework.web.bind.annotation.GetMapping;
         properties = {"spring.harmonia.streaming=true", "spring.harmonia.chunk-size=8"})
 class SpringWebFluxStreamingIntegrationTest {
     @Autowired
-    private WebTestClient http;
+    private Environment environment;
 
     @Test
     void streams_the_page_in_chunks() {
+        // Built by hand: the WebTestClient bean is not provided by default in Spring Boot 4.
+        WebTestClient http = WebTestClient.bindToServer()
+                .baseUrl("http://localhost:" + environment.getProperty("local.server.port")).build();
         String body = http.get().uri("/greeting").exchange()
                 .expectStatus().isOk()
                 .expectBody(String.class).returnResult().getResponseBody();
