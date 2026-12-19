@@ -157,4 +157,17 @@ final class DirectiveRenderingTest {
                 engine.renderTemplate(
                         "page.html", RenderContext.strict(Map.of("nums", java.util.List.of(1, 2), "names", java.util.List.of("a")))));
     }
+
+    @Test
+    void renders_nested_generic_collections() {
+        HarmoniaTemplateEngine engine = HarmoniaTemplateEngine.fromStrings(Map.of(
+                "page.html",
+                "<i comp:each=\"e : ${groups}\">${e.key}:<b comp:each=\"n : ${e.value}\">${n}</b></i>"
+                        + "${groups.get('a')[1]}${groups.b.size()}"));
+
+        assertEquals(
+                "<i>a:<b>1</b><b>2</b></i><i>b:<b>3</b></i>21",
+                engine.renderTemplate("page.html", RenderContext.strict(Map.of(
+                        "groups", new java.util.TreeMap<>(Map.of("a", List.of(1, 2), "b", List.of(3)))))));
+    }
 }

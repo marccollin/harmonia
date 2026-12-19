@@ -243,8 +243,10 @@ and known types and generates module and application registries.
 
 At runtime, core loads the registered HTML resources and prepares reusable render programs when
 the engine is constructed. Each render evaluates the current model and writes to an `Appendable`.
-Harmonia does not generate Java renderers from HTML templates and rendering is synchronous rather
-than a native reactive pipeline.
+In compiled mode (the default since 0.5.0) the build also generates one Java renderer per template,
+which the engine uses instead of the interpreter, with identical output; a template that cannot be
+compiled falls back to the interpreter. See [Compiled templates](docs/compiled-templates.md).
+Rendering is synchronous rather than a native reactive pipeline.
 
 For Gradle configuration, start with the [Gradle guide](docs/gradle.md) and the
 [component-library sample](samples/spring-components-library/build.gradle.kts). Framework wiring is

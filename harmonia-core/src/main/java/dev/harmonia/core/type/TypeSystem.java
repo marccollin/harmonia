@@ -85,7 +85,7 @@ public final class TypeSystem {
                         "static type contract must be declared: " + contract.typeSignature());
             }
             ContractBinding previous =
-                    indexed.putIfAbsent(declared.name(), new ContractBinding(declared, contract));
+                    indexed.putIfAbsent(declared.name(), new ContractBinding(declared, typeParameters(declared), contract));
             if (previous != null && !previous.contract().equals(contract)) {
                 throw new IllegalArgumentException("conflicting static type contract for " + declared.name());
             }
@@ -423,30 +423,93 @@ public final class TypeSystem {
         if (binding == null) {
             return List.of();
         }
-        Map<String, TypeRef> substitutions = substitutions(binding.declaration(), target);
+        Map<String, TypeRef> substitutions = substitutions(binding.parameters(), target);
         List<ResolvedMember> result = new ArrayList<>();
         for (StaticMemberContract member : binding.contract().members()) {
             if (member.kind() == kind && member.name().equals(name)) {
                 List<TypeRef> arguments = member.argumentTypes().stream()
-                        .map(parser::parse)
-                        .map(type -> substitute(type, substitutions))
+                        .map(type -> memberType(type, binding, substitutions))
                         .toList();
                 result.add(new ResolvedMember(
-                        member, arguments, substitute(parser.parse(member.returnType()), substitutions)));
+                        member, arguments, memberType(member.returnType(), binding, substitutions)));
             }
         }
         return List.copyOf(result);
     }
 
-    private static Map<String, TypeRef> substitutions(
-            TypeRef.Declared declaration, TypeRef.Declared actual) {
-        Map<String, TypeRef> result = new HashMap<>();
-        int count = Math.min(declaration.arguments().size(), actual.arguments().size());
-        for (int index = 0; index < count; index++) {
-            TypeRef formal = declaration.arguments().get(index);
+    private TypeRef memberType(String signature, ContractBinding binding, Map<String, TypeRef> substitutions) {
+        return substitute(bindParameters(parser.parse(signature), binding.parameters()), substitutions);
+    }
+
+    /**
+     * The type parameters a contract declares, in order. A parameter is a type variable, or a simple name with no
+     * package and no arguments ({@code Box<Item>}), since javac keeps the name the source gave it.
+     */
+    private static List<TypeRef.TypeVariable> typeParameters(TypeRef.Declared declaration) {
+        List<TypeRef.TypeVariable> result = new ArrayList<>();
+        for (TypeRef formal : declaration.arguments()) {
             if (formal instanceof TypeRef.TypeVariable variable) {
-                result.put(variable.name(), actual.arguments().get(index));
+                result.add(variable);
+            } else if (formal instanceof TypeRef.Declared declared
+                    && declared.arguments().isEmpty()
+                    && declared.name().indexOf('.') < 0) {
+                result.add(new TypeRef.TypeVariable(declared.name(), Optional.empty()));
             }
+        }
+        return List.copyOf(result);
+    }
+
+    /** Replaces the contract's type parameter names in a member type with the declared variables and their bounds. */
+    private static TypeRef bindParameters(TypeRef type, List<TypeRef.TypeVariable> parameters) {
+        if (parameters.isEmpty()) {
+            return type;
+        }
+        Map<String, TypeRef> byName = new HashMap<>();
+        for (TypeRef.TypeVariable parameter : parameters) {
+            byName.put(parameter.name(), parameter);
+        }
+        return rename(type, byName);
+    }
+
+    private static TypeRef rename(TypeRef type, Map<String, TypeRef> parameters) {
+        if (type instanceof TypeRef.TypeVariable variable && variable.upperBound().isEmpty()) {
+            return parameters.getOrDefault(variable.name(), variable);
+        }
+        if (type instanceof TypeRef.Declared declared) {
+            if (declared.arguments().isEmpty() && parameters.containsKey(declared.name())) {
+                return parameters.get(declared.name());
+            }
+            return new TypeRef.Declared(
+                    declared.name(),
+                    declared.arguments().stream().map(argument -> rename(argument, parameters)).toList());
+        }
+        if (type instanceof TypeRef.Array array) {
+            return new TypeRef.Array(rename(array.component(), parameters));
+        }
+        if (type instanceof TypeRef.Wildcard wildcard && wildcard.type().isPresent()) {
+            return new TypeRef.Wildcard(wildcard.bound(), Optional.of(rename(wildcard.type().orElseThrow(), parameters)));
+        }
+        return type;
+    }
+
+    /**
+     * Maps each type parameter to the argument {@code actual} gives it. A raw target gives none, so its members keep
+     * the variable and read as its bound, or stay dynamic without one.
+     */
+    private static Map<String, TypeRef> substitutions(
+            List<TypeRef.TypeVariable> parameters, TypeRef.Declared actual) {
+        Map<String, TypeRef> result = new HashMap<>();
+        int count = Math.min(parameters.size(), actual.arguments().size());
+        for (int index = 0; index < count; index++) {
+            TypeRef.TypeVariable parameter = parameters.get(index);
+            TypeRef argument = actual.arguments().get(index);
+            if (argument instanceof TypeRef.Wildcard wildcard
+                    && wildcard.bound() != TypeRef.Wildcard.Bound.EXTENDS
+                    && parameter.upperBound().isPresent()) {
+                // Page<?> or Page<? super X> still reads its elements as the declared bound
+                argument = parameter;
+            }
+            result.put(parameter.name(), argument);
         }
         return result;
     }
@@ -539,6 +602,7 @@ public final class TypeSystem {
         }
     }
 
-    private record ContractBinding(TypeRef.Declared declaration, StaticTypeContract contract) {
+    private record ContractBinding(
+            TypeRef.Declared declaration, List<TypeRef.TypeVariable> parameters, StaticTypeContract contract) {
     }
 }

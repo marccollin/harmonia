@@ -227,9 +227,11 @@ provider class. It writes exact native-image resource metadata for the registry'
 resources. Finally, `compileHarmoniaRegistryJava` compiles these generated sources separately and
 adds the classes and service resources to the main output.
 
-At this point there are generated Java contracts and direct accessors, not generated Java code for
-each HTML template. The HTML is available at runtime as registered resources and is compiled by the
-core engine when its resources are loaded.
+At this point there are generated Java contracts and direct accessors. In compiled mode, the build
+also generates one Java renderer class per template (see [Compiled templates](compiled-templates.md)).
+The HTML stays available at runtime as registered resources, and the core engine prepares its
+interpreted render programs from it when its resources are loaded. These programs are the fallback
+when a template has no valid generated renderer.
 
 ## Runtime rendering
 
