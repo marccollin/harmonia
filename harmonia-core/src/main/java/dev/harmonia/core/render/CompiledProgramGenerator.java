@@ -17,6 +17,7 @@ import dev.harmonia.core.render.PreparedPrograms.PreparedElement;
 import dev.harmonia.core.render.PreparedPrograms.PreparedValue;
 import dev.harmonia.core.render.program.RenderInstruction;
 import dev.harmonia.core.render.program.RenderProgram;
+import dev.harmonia.core.type.TypeRef;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -52,13 +53,23 @@ public final class CompiledProgramGenerator {
             Set.of("+", "==", "!=", "<", "<=", ">", ">=", "and", "or");
     private static final String EVALUATOR = "dev.harmonia.core.expression.ExpressionEvaluator";
 
-    /** Returns the source of {@code packageName.className} for {@code program}. */
+    /** Returns the source of {@code packageName.className} for {@code program}, without type information. */
     public String generate(RenderProgram program, String packageName, String className) {
+        return generate(program, packageName, className, CompiledTypes.none());
+    }
+
+    /**
+     * Returns the source of {@code packageName.className} for {@code program}. Where {@code types} gives the
+     * static type of a property's target, the property is read with a direct Java call, guarded by an
+     * exact-class check that falls back to the generated accessor.
+     */
+    public String generate(RenderProgram program, String packageName, String className, CompiledTypes types) {
         ExpressionParser parser = new ExpressionParser();
         RenderPreparation preparation = new RenderPreparation(parser);
         PreparedPrograms prepared = preparation.prepare(List.of(program));
         ValueResolver resolver = new ValueResolver(new ExpressionEvaluator(type -> Optional.empty()), parser);
-        Emitter emitter = new Emitter(prepared, preparation, new StartTagWriter(resolver, new Interpolator(resolver)));
+        Emitter emitter = new Emitter(
+                prepared, preparation, new StartTagWriter(resolver, new Interpolator(resolver)), types);
         emitter.path = program.template().resource().logicalPath();
         emitter.children(program.instructions(), 1);
         emitter.flush(1);
@@ -177,6 +188,9 @@ public final class CompiledProgramGenerator {
         private final StringBuilder methods = new StringBuilder();
         private StringBuilder pending = new StringBuilder();
         private Map<String, String> scope = new HashMap<>();
+        /** Static type of each Java local holding a template variable, when known; locals are never reused. */
+        private final Map<String, TypeRef> localTypes = new HashMap<>();
+        private final CompiledTypes typed;
         private Map<String, String> rootLocals = new LinkedHashMap<>();
         private final List<Integer> fragmentSites = new ArrayList<>();
         private final List<Integer> fragmentLengths = new ArrayList<>();
@@ -187,10 +201,27 @@ public final class CompiledProgramGenerator {
         private int site;
         private int ids;
 
-        Emitter(PreparedPrograms prepared, RenderPreparation preparation, StartTagWriter tags) {
+        Emitter(PreparedPrograms prepared, RenderPreparation preparation, StartTagWriter tags, CompiledTypes typed) {
             this.prepared = prepared;
             this.preparation = preparation;
             this.tags = tags;
+            this.typed = typed;
+        }
+
+        /** The static type of {@code expression} in the current scope, or null when it is not known. */
+        private TypeRef staticType(Expression expression) {
+            if (expression instanceof Expression.Variable variable) {
+                if (scope.containsKey(variable.name())) {
+                    String local = scope.get(variable.name());
+                    return local == null ? null : localTypes.get(local);
+                }
+                return typed.roots().get(variable.name());
+            }
+            if (expression instanceof Expression.Property property) {
+                TypeRef target = staticType(property.target());
+                return target == null ? null : typed.types().property(target, property.name()).orElse(null);
+            }
+            return null;
         }
 
         String roots() {
@@ -307,12 +338,15 @@ public final class CompiledProgramGenerator {
             for (String name : names) {
                 String local;
                 boolean root = false;
+                TypeRef type;
                 if (scope.containsKey(name)) {
                     local = scope.get(name);
                     if (local == null) {
                         return null;
                     }
+                    type = localTypes.get(local);
                 } else {
+                    type = typed.roots().get(name);
                     local = rootLocals.get(name);
                     if (local == null) {
                         local = "r" + rootLocals.size();
@@ -320,7 +354,7 @@ public final class CompiledProgramGenerator {
                     }
                     root = true;
                 }
-                params.put(name, new Param("v" + params.size(), root));
+                params.put(name, new Param("v" + params.size(), root, type));
                 arguments.add(local);
             }
             int id = ids++;
@@ -332,12 +366,14 @@ public final class CompiledProgramGenerator {
             return "e" + id + "(rt" + (arguments.isEmpty() ? "" : ", " + String.join(", ", arguments)) + ")";
         }
 
-        private record Param(String name, boolean root) {
+        private record Param(String name, boolean root, TypeRef type) {
         }
 
         private final class ExpressionWriter {
             private final StringBuilder body;
             private final Map<String, Param> params;
+            /** Static type of the Java variables written so far, when known. */
+            private final Map<String, TypeRef> known = new HashMap<>();
             private int temporaries;
 
             ExpressionWriter(StringBuilder body, Map<String, Param> params) {
@@ -362,6 +398,9 @@ public final class CompiledProgramGenerator {
                     if (param.root) {
                         line("if (" + param.name + " == F) return F;");
                     }
+                    if (param.type != null) {
+                        known.put(param.name, param.type);
+                    }
                     return param.name;
                 }
                 if (expression instanceof Expression.Property property) {
@@ -374,8 +413,14 @@ public final class CompiledProgramGenerator {
                         return field;
                     });
                     String result = temporary();
-                    line("Object " + result + " = rt.read(" + site + ", " + target + ");");
+                    TypeRef targetType = known.get(target);
+                    String direct = directRead(targetType, property.name(), target);
+                    String read = "rt.read(" + site + ", " + target + ")";
+                    line("Object " + result + " = " + (direct == null ? read : direct + " : " + read) + ";");
                     line("if (" + result + " == F) return F;");
+                    if (targetType != null) {
+                        typed.types().property(targetType, property.name()).ifPresent(type -> known.put(result, type));
+                    }
                     return result;
                 }
                 if (expression instanceof Expression.Unary unary) {
@@ -413,6 +458,25 @@ public final class CompiledProgramGenerator {
                 line("  " + result + " = " + whenFalse + ";");
                 line("}");
                 return result;
+            }
+
+            /**
+             * The condition and direct call reading {@code property} of {@code target} when its static type is a
+             * non-generic model class with a known Java member, or null. The call applies only when the runtime
+             * class is exactly that class, as generated accessors are found by exact class: a subclass, null,
+             * or any other value takes the accessor path, so the result is always what the interpreter gives.
+             */
+            private String directRead(TypeRef type, String property, String target) {
+                if (!(type instanceof TypeRef.Declared declared) || !declared.arguments().isEmpty()) {
+                    return null;
+                }
+                String member = typed.access(declared.name(), property).orElse(null);
+                if (member == null) {
+                    return null;
+                }
+                String name = declared.name();
+                return target + " != null && " + target + ".getClass() == " + name + ".class ? (Object) (("
+                        + name + ") " + target + ")." + member;
             }
 
             private String binary(Expression.Binary binary) {
@@ -725,6 +789,10 @@ public final class CompiledProgramGenerator {
                 scope.put(state, null);
             } else {
                 scope.put(specification.item(), "item" + id);
+                TypeRef source = specification.expression() == null ? null : staticType(specification.expression());
+                if (source != null) {
+                    typed.types().iterationElement(source).ifPresent(type -> localTypes.put("item" + id, type));
+                }
                 if (state != null) {
                     scope.put(state, "state" + id);
                 }
@@ -763,6 +831,11 @@ public final class CompiledProgramGenerator {
                     statement(level + 1, "}");
                 }
                 statement(level + 1, "with" + id + ".set(" + index + ", " + local + ");");
+                TypeRef type = specification.expressions()[index] == null
+                        ? null : staticType(specification.expressions()[index]);
+                if (type != null) {
+                    localTypes.put(local, type);
+                }
                 scope.put(specification.names()[index], local);
             }
             guardedBody(element, meta, current, level + 1);
