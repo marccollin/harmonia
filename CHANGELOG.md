@@ -15,6 +15,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Rendering: the `comp:each` loop state (`index`, `count`, `first`, ...) is only built for an item when it is
   read, in compiled and interpreted modes, instead of once per item.
 - Rendering: HTML escaping skips letters and most text with a single comparison per character.
+- Build: renderers with direct property reads are trial-compiled against the application classpath, in
+  one compiler run. One that does not compile is generated again without direct reads, with a message
+  giving the compiler error, instead of failing the build.
 - Rendering: component calls keep the resolved component in their call-site plan, share one parameter-name
   array per call site, and use the parameter values evaluated by compiled renderers without copying them.
   Parameter, slot and variable names are interned, so lookups by generated renderers match by identity.
