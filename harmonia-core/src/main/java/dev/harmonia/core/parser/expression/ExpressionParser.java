@@ -194,7 +194,8 @@ public final class ExpressionParser {
                         Expression operand = expression(6);
                         yield new Expression.Unary("not", operand, tokenSpan(token));
                     }
-                    default -> new Expression.Variable(token.text, tokenSpan(token));
+                    // Interned: frame layers and parameter maps compare names by identity first.
+                    default -> new Expression.Variable(token.text.intern(), tokenSpan(token));
                 };
                 case NUMBER -> new Expression.Literal(new BigDecimal(token.text), tokenSpan(token));
                 case STRING -> new Expression.Literal(token.text, tokenSpan(token));

@@ -79,13 +79,16 @@ public final class ComponentRenderer {
             Appendable output, Map<String, SlotContent> callerSlots, Object[] precomputed)
             throws IOException {
         ElementNode call = compiledCall.target();
-        Target target = targetsByTag.get(call.name());
+        PreparedPrograms.CallSite site = meta.callSite();
+        CallPlan plan = site != null && site.plan instanceof CallPlan cached ? cached : null;
+        Target target = plan != null ? plan.target() : targetsByTag.get(call.name());
         if (target == null) throw new RenderingException("Unknown component " + call.name().substring("comp:".length()));
         RenderProgram program = target.requireProgram();
-
-        CallPlan plan = plan(compiledCall, meta, target);
+        if (plan == null) {
+            plan = plan(compiledCall, meta, target);
+        }
         Map<String, Object> parameters = plan.parameters() != null
-                ? planned(plan.parameters(), plan.defaults(), caller, context, precomputed)
+                ? planned(plan.parameters(), plan.defaults(), plan.keys(), caller, context, precomputed)
                 : parameters(call, target, caller, context);
         Map<String, SlotContent> slots = plan.slots() != null
                 ? planned(plan.slots(), caller, context, callerSlots)
@@ -97,7 +100,8 @@ public final class ComponentRenderer {
      * Call-site data that never changes between renders. Anything that would raise a contract error, or
      * that depends on the slots the caller received, is left out so the general path reports it unchanged.
      */
-    private record CallPlan(Param[] parameters, Default[] defaults, SlotPlan slots) {
+    /** {@code keys} are the parameter names followed by the default names, shared by every call of the site. */
+    private record CallPlan(Target target, Param[] parameters, Default[] defaults, String[] keys, SlotPlan slots) {
     }
 
     private record Param(
@@ -112,11 +116,16 @@ public final class ComponentRenderer {
 
     private CallPlan plan(RenderInstruction.Element compiledCall, PreparedElement meta, Target target) {
         PreparedPrograms.CallSite site = meta.callSite();
-        if (site != null && site.plan instanceof CallPlan cached) return cached;
         ElementNode call = compiledCall.target();
         Default[][] defaults = new Default[1][];
-        CallPlan plan = new CallPlan(
-                planParameters(call, meta, target, defaults), defaults[0], planSlots(compiledCall.children(), target));
+        Param[] parameters = planParameters(call, meta, target, defaults);
+        String[] keys = null;
+        if (parameters != null) {
+            keys = new String[parameters.length + defaults[0].length];
+            for (int index = 0; index < parameters.length; index++) keys[index] = parameters[index].name();
+            for (int index = 0; index < defaults[0].length; index++) keys[parameters.length + index] = defaults[0][index].name();
+        }
+        CallPlan plan = new CallPlan(target, parameters, defaults[0], keys, planSlots(compiledCall.children(), target));
         if (site != null) site.plan = plan;
         return plan;
     }
@@ -135,17 +144,18 @@ public final class ComponentRenderer {
                     ? meta.attributes().get(index).value() : null;
             Interpolation interpolation = !expression && Interpolator.hasExpression(attribute.value())
                     && index < meta.attributes().size() ? meta.attributes().get(index).interpolation() : null;
-            params.add(new Param(name, attribute, expression, prepared, interpolation));
+            // Interned so that lookups with the string literals of generated renderers match by identity.
+            params.add(new Param(name.intern(), attribute, expression, prepared, interpolation));
         }
         List<Default> missing = new ArrayList<>();
         for (ParameterContract parameter : target.contract().parameters()) {
             if (seen.contains(parameter.name())) continue;
             try {
                 if (parameter.defaultKind() == ParameterContract.DefaultKind.LITERAL) {
-                    missing.add(new Default(parameter.name(),
+                    missing.add(new Default(parameter.name().intern(),
                             literal(parameter.defaultValue().orElseThrow(), parameter.typeSignature())));
                 } else if (parameter.defaultKind() == ParameterContract.DefaultKind.NULL) {
-                    missing.add(new Default(parameter.name(), null));
+                    missing.add(new Default(parameter.name().intern(), null));
                 } else if (parameter.required()) {
                     return null;
                 }
@@ -174,7 +184,7 @@ public final class ComponentRenderer {
                         || !(slot.equals("children") || target.slotNames().contains(slot))) {
                     return null;
                 }
-                names.add(slot);
+                names.add(slot.intern());
                 contents.add(fill.children());
             } else {
                 implicit.add(instruction);
@@ -193,9 +203,13 @@ public final class ComponentRenderer {
     }
 
     private Map<String, Object> planned(
-            Param[] params, Default[] defaults, RenderFrame caller, RenderContext context, Object[] precomputed) {
-        int size = params.length + defaults.length;
-        String[] keys = new String[size];
+            Param[] params, Default[] defaults, String[] keys, RenderFrame caller, RenderContext context,
+            Object[] precomputed) {
+        int size = keys.length;
+        if (defaults.length == 0 && precomputed != null && precomputed.length == size && complete(precomputed)) {
+            // Generated code evaluated every parameter into a fresh array: use it as the values directly.
+            return new PackedMap<>(keys, precomputed, size);
+        }
         Object[] values = new Object[size];
         for (int index = 0; index < params.length; index++) {
             Param param = params[index];
@@ -211,14 +225,19 @@ public final class ComponentRenderer {
             } else {
                 value = executor.value(param.attribute(), caller, context);
             }
-            keys[index] = param.name();
             values[index] = value;
         }
         for (int index = 0; index < defaults.length; index++) {
-            keys[params.length + index] = defaults[index].name();
             values[params.length + index] = defaults[index].value();
         }
         return new PackedMap<>(keys, values, size);
+    }
+
+    private static boolean complete(Object[] precomputed) {
+        for (Object value : precomputed) {
+            if (value == CompiledRuntime.FAIL) return false;
+        }
+        return true;
     }
 
     private Map<String, SlotContent> planned(

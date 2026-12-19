@@ -85,6 +85,8 @@ All processor-generated types are written to `dev.harmonia.generated`. The stand
 - A build-only declaration class, normally named `HarmoniaComponentDeclarationRegistry` (the
   Gradle plugin adds a project-specific suffix). It contains component declarations and parameters,
   static member signatures, entry-point roots, the module ID, and the accessor-registry class name.
+  For each property it also records the Java member that reads it, used by compiled renderers for
+  direct reads.
 
 The declaration class is an intermediate input to Gradle validation, not the runtime registry.
 After validation succeeds, the Gradle plugin generates runtime registries and providers that
