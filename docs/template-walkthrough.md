@@ -31,14 +31,14 @@ Looping over a `Map` gives one `Map.Entry` per pair, in the map's iteration orde
 |---|---|---|
 | `HarmoniaProcessor`, `AccessorGenerator` | Generate a `ModelAccessor` for `Product` and `Stock`, so their properties are read without reflection | Build (`compileJava`) |
 | `HtmlTemplateParser`, `ExpressionParser` | Turn the HTML into an AST with source positions, and each `${...}` into an `Expression` tree | Build, and at runtime when the template is loaded |
-| `TemplateTypeValidator` | Walks the template and gives each variable a type: `e` is a `Map.Entry<Product,Stock>` | Build |
+| `TemplateTypeValidator` | Walks the template and gives each variable a type: `e` is a `Map.Entry<Product,Stock>`. It also gives the root types to `CompiledProgramGenerator` | Build |
 | `ExpressionTypeValidator`, `TypeSystem` | Check each expression against those types: `e.key.name` is a `String`, `e.key.nmae` is an error | Build |
 | `RenderProgramCompiler`, `PreparedPrograms` | Turn the AST into a flat list of render instructions and prepare the directives (`comp:each` item name, `comp:text` expression) once | Engine start |
-| `CompiledProgramGenerator` | Optionally generate a Java class for the template; see [compiled templates](compiled-templates.md) | Build |
+| `CompiledProgramGenerator` | Generate a Java class for the template, with direct calls such as `product.name()` where the type is known; see [compiled templates](compiled-templates.md) | Build |
 | `RenderProgramExecutor` | Runs the instructions: writes text and tags, applies `comp:each`, `comp:if`, `comp:text` | Runtime, interpreted mode |
 | `CompiledRuntime` | Helpers called by the generated class: loops, property caches, fallback to the interpreter | Runtime, compiled mode |
 | `IterationSupport` | Turns what `comp:each` iterates (list, set, array, string, map) into a list; a map becomes its entries | Runtime |
-| `RenderFrame` | The variables in scope: context variables, plus one layer per loop (`e` and its state) | Runtime |
+| `RenderFrame` | The variables in scope: context variables, plus one layer per loop (`e` and its state, built only when read) | Runtime |
 | `ValueResolver` | Evaluates a directive's expression and applies the policy for unresolved values | Runtime |
 | `ExpressionEvaluator` | Evaluates an expression against the frame: variables, `.key`, `.name`, indexes, method calls | Runtime |
 | `Escapers` | HTML-escapes the value written by `comp:text` | Runtime |
@@ -47,7 +47,8 @@ Looping over a `Map` gives one `Map.Entry` per pair, in the map's iteration orde
 ## 1. Build: types are checked before anything runs
 
 1. The processor sees `Product` and `Stock` through the entry point's `stockByProduct` property and generates accessors with direct
-   calls such as `product.name()`.
+   calls such as `product.name()`. It also records, for the build only, which Java member reads each property (`name()`), so
+   that compiled renderers can make the same call.
 2. `TemplateTypeValidator` reaches `comp:each="e : ${stockByProduct}"`. `TypeSystem.iterationElement`
    maps a `Map<K,V>` to `Map.Entry<K,V>`, so `e` is a `Map.Entry<Product,Stock>`.
 3. `ExpressionTypeValidator` checks `e.key.name`: `key` of a `Map.Entry<K,V>` is `K` (`Product`), then
@@ -88,8 +89,9 @@ Step by step:
 1. `RenderProgramExecutor.renderElement` sees the `comp:each` directive. It asks `ValueResolver` for
    `${stockByProduct}`, which asks `ExpressionEvaluator` to look the variable up in the `RenderFrame`.
 2. `IterationSupport.iterable` converts the `Map` to a list of its entries.
-3. The executor pushes a loop scope on the frame and, for each entry, sets `e` and the loop state, then
-   renders the `<tr>` again.
+3. The executor pushes a loop scope on the frame and, for each entry, sets `e` and its position, then
+   renders the `<tr>` again. The loop state (`eState.index`, `count`, `first`, ...) is only built when an
+   expression reads it.
 4. For `comp:text="${e.key.name}"`, the evaluator reads the variable `e`, then `key`, then `name`:
    - `e` comes from the frame.
    - `.key` has no parentheses, so it is a property read (`read`). On a `Map.Entry` it returns
@@ -109,9 +111,25 @@ The comment at the top of `ExpressionEvaluator` lists the rules.
 When the build generated a renderer for the template, the engine runs it instead of
 `RenderProgramExecutor`. The generated Java does the same work with straight-line code:
 
-- the loop is a Java `for` over `rt.iterable(...)`, which calls `IterationSupport`;
-- `e.key.name` becomes chained property reads. Each read site has its own cache, so the accessor of the
-  last class seen is reused (`ExpressionEvaluator.readProperty`, with `readSpecial` for `Map.Entry`);
+- the loop is a Java `for` over `rt.iterable(...)`, which calls `IterationSupport`. The loop state is only
+  created for each entry when the generated code reads it; here it does not;
+- `e.key.name` becomes chained property reads. The build knows that `e` is a `Map.Entry<Product,Stock>`,
+  so `e.key` is a `Product`:
+  - `.key` is read by the generic path, `rt.read(...)`: `Map.Entry` has no generated accessor, so
+    `ExpressionEvaluator.readProperty` applies its `readSpecial` rule;
+  - `.name` is a direct call to `Product.name()`, guarded by a check of the exact class:
+
+    ```java
+    Object t0 = rt.read(p0, v0);                          // e.key
+    if (t0 == F) return F;
+    Object t1 = t0 != null && t0.getClass() == example.Product.class
+            ? (Object) ((example.Product) t0).name()      // typed read
+            : rt.read(p1, t0);                            // anything else: the accessor path
+    ```
+
+    A `null` key, a subclass of `Product` or any other value takes the accessor path, as in interpreted mode,
+    because generated accessors are found by exact class. The output is therefore always the same. On that
+    path each read site caches the accessor of the last class it saw;
 - the text is escaped with `Escapers`, as above.
 
 When something cannot be compiled (a method call, an index) or a value is unresolved, the generated code
@@ -131,7 +149,8 @@ The loop above has no component. Change the second cell to a component call:
 
 At the `<comp:stock-badge>` element, `RenderProgramExecutor` hands over to `ComponentRenderer.renderCall`:
 
-1. it finds the component contract named `stock-badge` and its template;
+1. it finds the component contract named `stock-badge` and its template. This lookup, the parameter names and
+   the slots of the call are computed at the first render of the call site and then reused;
 2. it evaluates `quantity="${e.value.quantity}"` in the caller's frame, so `e` is still visible;
 3. it checks the parameters against the contract (type, required, defaults);
 4. it renders the component's own program with a new frame that holds its parameters.

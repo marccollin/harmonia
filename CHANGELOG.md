@@ -15,6 +15,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Rendering: the `comp:each` loop state (`index`, `count`, `first`, ...) is only built for an item when it is
   read, in compiled and interpreted modes, instead of once per item.
 - Rendering: HTML escaping skips letters and most text with a single comparison per character.
+- Rendering: component calls keep the resolved component in their call-site plan, share one parameter-name
+  array per call site, and use the parameter values evaluated by compiled renderers without copying them.
+  Parameter, slot and variable names are interned, so lookups by generated renderers match by identity.
+  About 25% faster on the component benchmark page.
 
 ## [0.5.0] - 2026-12-17
 

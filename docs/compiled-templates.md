@@ -73,8 +73,8 @@ In-process rendering, 200 rows, compared with the interpreter:
 
 | Template | Speed-up |
 |---|---|
-| `orders.html` (no components) | about 3.5x |
-| `orders-components.html` (components and slots) | about 3.7x to 4.3x |
+| `orders.html` (no components) | about 4.7x |
+| `orders-components.html` (components and slots) | about 5.0x to 5.3x |
 
 Through Spring MVC and HTTP (wrk, 200 rows, JDK 27), where Tomcat and Spring add a fixed cost:
 
