@@ -12,6 +12,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The annotation processor records, in the build-only declaration registry, which Java member reads each
   property. Declaration registries from older processors still work, without typed reads.
 - Oversized compiled renderers are trial-compiled against the application classpath.
+- Rendering: the `comp:each` loop state (`index`, `count`, `first`, ...) is only built for an item when it is
+  read, in compiled and interpreted modes, instead of once per item.
+- Rendering: HTML escaping skips letters and most text with a single comparison per character.
 
 ## [0.5.0] - 2026-12-17
 
