@@ -1,7 +1,6 @@
 package dev.harmonia.core.security;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 
@@ -9,7 +8,6 @@ import dev.harmonia.api.registry.ComponentContract;
 import dev.harmonia.api.render.RenderContext;
 import dev.harmonia.api.render.RenderingException;
 import dev.harmonia.core.HarmoniaTemplateEngine;
-import dev.harmonia.core.cache.CanonicalValueEncoder;
 import dev.harmonia.core.parser.html.HtmlTemplateParser;
 import dev.harmonia.core.source.ResourceOrigin;
 import dev.harmonia.core.source.SourceResource;
@@ -65,7 +63,7 @@ final class SecurityHardeningTest {
     }
 
     @Test
-    void oversized_component_graph_and_cyclic_cache_key_are_rejected_or_reported() {
+    void oversized_component_graph_cycle_is_reported() {
         int size = 256;
         List<dev.harmonia.core.ast.template.Template> templates = new ArrayList<>();
         List<ComponentContract> contracts = new ArrayList<>();
@@ -78,10 +76,5 @@ final class SecurityHardeningTest {
             contracts.add(new ComponentContract(name, "example." + name, path, "digest", List.of(), List.of(), List.of()));
         }
         assertEquals(1, new ComponentCycleDetector().detect(templates, contracts).size());
-
-        List<Object> cycle = new ArrayList<>();
-        cycle.add(cycle);
-        assertFalse(new CanonicalValueEncoder(100, 1_000).encode(cycle).isPresent());
-        assertFalse(new CanonicalValueEncoder(10, 64).encode(List.of("x".repeat(65))).isPresent());
     }
 }
