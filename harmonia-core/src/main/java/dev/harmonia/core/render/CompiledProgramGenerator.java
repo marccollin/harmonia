@@ -38,14 +38,24 @@ import java.util.Set;
  * Writes the Java source of a {@link CompiledProgram} for a render program.
  *
  * <p>Static markup, element structure, {@code comp:each}, {@code comp:if}, {@code comp:unless},
- * {@code comp:text}, {@code comp:utext}, start tags and text interpolations are generated as
- * straight-line code. Their expressions are compiled to Java: variables bound by {@code comp:each} live
- * in Java locals, and properties are read through per-site caches. Compiled expressions have no side
- * effects and give up (the {@code F} marker) wherever the interpreter would see an unresolved value; the
- * generated code then evaluates that one expression with the interpreter, so unresolved-value policies
- * and diagnostics are unchanged. Every other construct (component calls, slots, {@code comp:with},
- * {@code comp:raw}, {@code comp:switch}, calls, indexes, URLs, messages) is handed back to the interpreter
- * one element or expression at a time, so the output is identical to interpreted mode.
+ * {@code comp:with}, {@code comp:switch}, {@code comp:text}, {@code comp:utext}, start tags, dynamic
+ * attributes and text interpolations are generated as straight-line code. Their expressions are compiled
+ * to Java: variables bound by {@code comp:each} and {@code comp:with} live in Java locals, and properties
+ * are read through per-site caches, or with a direct Java call guarded by an exact-class check where
+ * {@link CompiledTypes} gives their static type. Compiled expressions have no side effects and give up
+ * (the {@code F} marker) wherever the interpreter would see an unresolved value; the generated code then
+ * evaluates that one expression with the interpreter, so unresolved-value policies and diagnostics are
+ * unchanged.
+ *
+ * <p>For a component call, the parameter expressions and the slot contents are generated, the slot
+ * contents as separate methods. Where {@link CompiledCalls} names the component and the call is valid
+ * without the runtime's contract checks, the call goes directly to the component's generated renderer
+ * once the engine has linked it; otherwise, and whenever a parameter value is unresolved, the runtime
+ * renders the call. A component's own renderer gets a {@code direct} entry point for such calls.
+ *
+ * <p>Everything else is handed back to the interpreter one element or expression at a time, so the
+ * output is identical to interpreted mode: {@code comp:raw}, a {@code comp:switch} whose children do not
+ * fit in one generated method, method calls, indexes, {@code @{...}} URLs and {@code #{...}} messages.
  */
 public final class CompiledProgramGenerator {
     private static final int MAX_CONSTANT = 16_000;
