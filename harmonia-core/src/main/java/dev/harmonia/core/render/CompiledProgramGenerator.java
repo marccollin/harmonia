@@ -61,6 +61,8 @@ public final class CompiledProgramGenerator {
     private static final int MAX_CONSTANT = 16_000;
     private static final System.Logger LOGGER = System.getLogger(CompiledProgramGenerator.class.getName());
     private static final int CHUNK = 150;
+    /** Most parameters a component called directly may have: they become arguments of its direct method. */
+    private static final int MAX_ARGUMENTS = 200;
     private static final Set<String> STRUCTURAL = Set.of("comp:each", "comp:if", "comp:unless", "comp:text", "comp:utext");
     private static final Set<String> OPERATORS =
             Set.of("+", "==", "!=", "<", "<=", ">", ">=", "and", "or");
@@ -115,15 +117,17 @@ public final class CompiledProgramGenerator {
                 .append("  private static final Object F = CompiledRuntime.FAIL;\n")
                 .append(entryPoints(calls.self(), emitter))
                 .append(emitter.fields).append('\n')
-                .append(emitter.methods).append('\n')
+                .append(emitter.methods)
+                .append(emitter.callSlotsMember()).append('\n')
                 .append("}\n");
         return source.toString();
     }
 
     /**
      * The render method, and for a component the entry point for direct calls. A component's body is a method
-     * that receives the parameters it reads as arguments: {@code render} looks them up in the frame the runtime
-     * built, {@code direct} passes the values of the call, in the frame a runtime call would build.
+     * that receives the frame and every parameter value as arguments: {@code render} passes the frame the runtime
+     * built and looks up the parameters the body reads, {@code direct} passes the values of the call and no frame,
+     * which the body builds, as a runtime call would, only if its code hands something to the runtime.
      */
     private static String entryPoints(ComponentContract self, Emitter emitter) {
         String signature = "(CompiledRuntime rt, dev.harmonia.core.render.RenderFrame frame,"
@@ -138,14 +142,21 @@ public final class CompiledProgramGenerator {
         StringBuilder declaration = new StringBuilder();
         StringBuilder looked = new StringBuilder();
         StringBuilder given = new StringBuilder();
-        emitter.rootLocals.forEach((name, local) -> {
-            int index = parameterNames.indexOf(name);
-            if (index < 0) return;
-            passed.add(name);
-            declaration.append(", Object ").append(local);
-            looked.append(", rt.root(frame, ").append(literal(name)).append(")");
-            given.append(", parameters[").append(index).append("]");
-        });
+        StringBuilder locals = new StringBuilder();
+        for (int index = 0; index < parameterNames.size(); index++) {
+            String name = parameterNames.get(index);
+            String local = emitter.rootLocals.get(name);
+            declaration.append(", Object arg").append(index);
+            given.append(", arg").append(index);
+            if (local == null) {
+                // Not read by the body; the frame, which has it, is given whenever this value is not.
+                looked.append(", null");
+            } else {
+                passed.add(name);
+                looked.append(", rt.root(frame, ").append(literal(name)).append(")");
+                locals.append(indent(1)).append("Object ").append(local).append(" = arg").append(index).append(";\n");
+            }
+        }
         List<String> names = parameterNames.stream().map(CompiledProgramGenerator::literal).toList();
         return "  private static final String[] PARAMETERS = {" + String.join(", ", names) + "};\n"
                 + "  private static final java.util.List<String> DIRECT_PARAMETERS = java.util.List.of(PARAMETERS);\n"
@@ -154,11 +165,11 @@ public final class CompiledProgramGenerator {
                 + "    body(rt, frame, ctx, out, slots" + looked + ");\n  }\n"
                 + "  /** Renders this component with the values of its parameters in contract order. */\n"
                 + "  public void direct(CompiledRuntime rt, dev.harmonia.api.render.RenderContext ctx, Appendable out,"
-                + " java.util.Map<String, dev.harmonia.api.render.SlotContent> slots, Object[] parameters)"
+                + " java.util.Map<String, dev.harmonia.api.render.SlotContent> slots" + declaration + ")"
                 + " throws java.io.IOException {\n"
-                + "    body(rt, rt.componentFrame(ctx, PARAMETERS, parameters), ctx, out, slots" + given + ");\n  }\n"
+                + "    body(rt, null, ctx, out, slots" + given + ");\n  }\n"
                 + "  private void body" + signature + declaration + ") throws java.io.IOException {\n"
-                + emitter.roots(passed) + emitter.code + "  }\n";
+                + locals + emitter.roots(passed) + emitter.code + "  }\n";
     }
 
     private static String indent(int level) {
@@ -268,6 +279,14 @@ public final class CompiledProgramGenerator {
         private String path = "";
         private int site;
         private int ids;
+        /**
+         * The expression for the render frame in the code being written. In a component's body it builds the frame
+         * on first use, since a direct call passes none: the frame is needed only by what the generated code hands
+         * to the runtime. Fragments and split-off methods always receive a frame.
+         */
+        private String frameRef = "frame";
+        /** Whether a direct call passes slot contents, so the class needs its {@code CallSlots} class. */
+        private boolean callSlots;
 
         Emitter(PreparedPrograms prepared, RenderPreparation preparation, StartTagWriter tags, CompiledTypes typed,
                 CompiledCalls calls) {
@@ -276,6 +295,14 @@ public final class CompiledProgramGenerator {
             this.tags = tags;
             this.typed = typed;
             this.calls = calls;
+            if (calls.self() != null) {
+                List<String> arguments = new ArrayList<>();
+                for (int index = 0; index < calls.self().parameters().size(); index++) {
+                    arguments.add("arg" + index);
+                }
+                frameRef = "(frame != null ? frame : (frame = rt.componentFrame(ctx, PARAMETERS, new Object[] {"
+                        + String.join(", ", arguments) + "})))";
+            }
         }
 
         String calleeMembers() {
@@ -335,7 +362,7 @@ public final class CompiledProgramGenerator {
             rootLocals.forEach((name, local) -> {
                 if (!passed.contains(name)) {
                     result.append(indent(1)).append("Object ").append(local)
-                            .append(" = rt.root(frame, ").append(literal(name)).append(");\n");
+                            .append(" = rt.root(" + frameRef + ", ").append(literal(name)).append(");\n");
                 }
             });
             return result.toString();
@@ -403,12 +430,15 @@ public final class CompiledProgramGenerator {
             StringBuilder savedCode = code;
             StringBuilder savedPending = pending;
             Map<String, String> savedRoots = rootLocals;
+            String savedFrame = frameRef;
             code = new StringBuilder();
             pending = new StringBuilder();
             rootLocals = new LinkedHashMap<>();
+            frameRef = "frame";
             group.forEach(child -> emit(child, 1));
             flush(1);
             String body = roots() + code;
+            frameRef = savedFrame;
             code = savedCode;
             pending = savedPending;
             rootLocals = savedRoots;
@@ -427,7 +457,7 @@ public final class CompiledProgramGenerator {
                     .append(" dev.harmonia.api.render.RenderContext ctx, Appendable out,")
                     .append(" java.util.Map<String, dev.harmonia.api.render.SlotContent> slots")
                     .append(declaration).append(") throws java.io.IOException {\n").append(body).append("  }\n");
-            code.append(indent(level)).append("c").append(id).append("(rt, frame, ctx, out, slots")
+            code.append(indent(level)).append("c").append(id).append("(rt, " + frameRef + ", ctx, out, slots")
                     .append(arguments).append(");\n");
         }
 
@@ -641,7 +671,7 @@ public final class CompiledProgramGenerator {
 
         /** Emits statements evaluating {@code directive} and returns a Java boolean expression for it. */
         private String truthyCode(PreparedDirective directive, int current, int which, int level) {
-            String slow = "rt.test(" + current + ", " + which + ", frame, ctx)";
+            String slow = "rt.test(" + current + ", " + which + ", " + frameRef + ", ctx)";
             String fast = directive.value() != null && directive.value().message() == null
                     ? expression(directive.value().expression())
                     : null;
@@ -663,7 +693,7 @@ public final class CompiledProgramGenerator {
                 } else {
                     Interpolation interpolation = prepared.interpolations().get(literal);
                     if (interpolation == null) {
-                        statement(level, "rt.literal(" + current + ", frame, ctx, out);");
+                        statement(level, "rt.literal(" + current + ", " + frameRef + ", ctx, out);");
                     } else {
                         interpolatedText(interpolation, current, level);
                     }
@@ -689,7 +719,7 @@ public final class CompiledProgramGenerator {
                                 + ": comp:switch has more than " + CHUNK
                                 + " child instructions; it stays interpreted. Split it to compile it.");
                     }
-                    statement(level, "rt.interpret(" + current + ", frame, ctx, out, slots);");
+                    statement(level, "rt.interpret(" + current + ", " + frameRef + ", ctx, out, slots);");
                     site += descendants(element);
                 } else if (meta.eachDirective() != null) {
                     each(element, meta, current, level);
@@ -708,17 +738,23 @@ public final class CompiledProgramGenerator {
             return null;
         }
 
+        /**
+         * A slot of this template: the slots of a direct call render it with no lookup object; any other slots are
+         * looked up by name, and the element's content renders when the slot is absent.
+         */
         private void slot(RenderInstruction.Element element, int current, int level) {
             int id = ids++;
-            statement(level, "dev.harmonia.api.render.SlotContent slot" + id + " = slots.get("
-                    + literal(slotName(element)) + ");");
-            statement(level, "if (slot" + id + " == null) {");
+            String name = literal(slotName(element));
+            statement(level, "if (!dev.harmonia.core.render.CompiledSlots.render(slots, " + name + ", out)) {");
+            statement(level + 1, "dev.harmonia.api.render.SlotContent slot" + id + " = slots.get(" + name + ");");
+            statement(level + 1, "if (slot" + id + " == null) {");
             for (RenderInstruction child : element.children()) {
-                emit(child, level + 1);
+                emit(child, level + 2);
             }
-            flush(level + 1);
-            statement(level, "} else {");
-            statement(level + 1, "slot" + id + ".render(out);");
+            flush(level + 2);
+            statement(level + 1, "} else {");
+            statement(level + 2, "slot" + id + ".render(out);");
+            statement(level + 1, "}");
             statement(level, "}");
         }
 
@@ -793,7 +829,7 @@ public final class CompiledProgramGenerator {
                     array = "pv" + ids++;
                     statement(level, "Object[] " + array + " = {" + String.join(", ", values) + "};");
                 }
-                statement(level, "rt.call(" + current + ", " + array + ", frame, ctx, out, slots);");
+                statement(level, "rt.call(" + current + ", " + array + ", " + frameRef + ", ctx, out, slots);");
                 return;
             }
             int id = ids++;
@@ -814,24 +850,29 @@ public final class CompiledProgramGenerator {
             String slotMap = "java.util.Map.of()";
             if (!slotValues.isEmpty()) {
                 String slotNamesField = "SLOTS" + id;
+                String fragmentsField = "FRAGMENTS" + id;
                 fields.append("  private static final String[] ").append(slotNamesField).append(" = {")
                         .append(String.join(", ", slotValues.subList(0, slotValues.size() / 2))).append("};\n");
-                slotMap = "rt.slots(" + slotNamesField + ", new dev.harmonia.api.render.SlotContent[] {"
-                        + String.join(", ", slotValues.subList(slotValues.size() / 2, slotValues.size())) + "})";
+                fields.append("  private static final int[] ").append(fragmentsField).append(" = {")
+                        .append(String.join(", ", slotValues.subList(slotValues.size() / 2, slotValues.size())))
+                        .append("};\n");
+                slotMap = "new CallSlots(" + slotNamesField + ", " + fragmentsField + ", rt, " + frameRef
+                        + ", ctx, slots)";
+                callSlots = true;
             }
-            String arrayArguments = arguments;
+            String directArguments = arguments;
             for (int value = 0; value < values.size(); value++) {
-                arrayArguments = arrayArguments.replace("{V" + value + "}", locals.get(value));
+                directArguments = directArguments.replace("{V" + value + "}", locals.get(value));
             }
             statement(level + 1, "c" + id + ".direct(rt.calleeRuntime(" + index + "), ctx, out, " + slotMap
-                    + ", new Object[] {" + arrayArguments + "});");
+                    + (directArguments.isEmpty() ? "" : ", " + directArguments) + ");");
             statement(level, "} else {");
             List<String> fallback = new ArrayList<>();
             for (int value = 0; value < values.size(); value++) {
                 fallback.add(values.get(value).equals("F") ? "F" : locals.get(value));
             }
             statement(level + 1, "rt.call(" + current + ", " + (any ? "new Object[] {" + String.join(", ", fallback) + "}" : "null")
-                    + ", frame, ctx, out, slots);");
+                    + ", " + frameRef + ", ctx, out, slots);");
             statement(level, "}");
         }
 
@@ -842,7 +883,8 @@ public final class CompiledProgramGenerator {
          */
         private String directArguments(
                 ComponentContract contract, List<String> names, List<AttributeNode> attributes, List<String> values) {
-            if (new java.util.HashSet<>(names).size() != names.size()) {
+            // Values are passed as Java arguments, and a method takes at most 255.
+            if (new java.util.HashSet<>(names).size() != names.size() || contract.parameters().size() > MAX_ARGUMENTS) {
                 return null;
             }
             List<String> result = new ArrayList<>();
@@ -891,7 +933,8 @@ public final class CompiledProgramGenerator {
         }
 
         /**
-         * The slot names, then the slot contents, of a direct call, or null when the slots are not statically valid.
+         * The slot names, then for each the index of the fragment rendering it ({@code -1} for empty content), of a
+         * direct call, or null when the slots are not statically valid.
          */
         private static List<String> directSlots(
                 ComponentContract contract, List<String> fills, List<Integer> fragments, int implicitFragment,
@@ -921,8 +964,7 @@ public final class CompiledProgramGenerator {
             List<String> result = new ArrayList<>();
             names.forEach(name -> result.add(literal(name)));
             for (int content : contents) {
-                result.add(content < 0 ? "output -> { }"
-                        : "output -> f" + content + "(rt, frame, ctx, output, slots)");
+                result.add(Integer.toString(content));
             }
             return result;
         }
@@ -967,7 +1009,9 @@ public final class CompiledProgramGenerator {
             Map<String, String> savedScope = scope;
             Map<String, String> savedRoots = rootLocals;
             Map<String, TypeRef> savedOuterTypes = outerTypes;
+            String savedFrame = frameRef;
             int savedSite = site;
+            frameRef = "frame";
             Map<String, TypeRef> visible = new HashMap<>(outerTypes);
             scope.forEach((name, local) -> visible.put(name, local == null ? null : localTypes.get(local)));
             outerTypes = visible;
@@ -981,6 +1025,7 @@ public final class CompiledProgramGenerator {
             }
             flush(1);
             String body = roots() + code;
+            frameRef = savedFrame;
             code = savedCode;
             pending = savedPending;
             scope = savedScope;
@@ -996,6 +1041,29 @@ public final class CompiledProgramGenerator {
                     .append(" java.util.Map<String, dev.harmonia.api.render.SlotContent> slots)")
                     .append(" throws java.io.IOException {\n").append(body).append("  }\n");
             return index;
+        }
+
+        /** The slots of this class's direct calls: the caller's state, once per call, and its fragments by index. */
+        String callSlotsMember() {
+            if (!callSlots) {
+                return "";
+            }
+            return "  private final class CallSlots extends dev.harmonia.core.render.CompiledSlots {\n"
+                    + "    private final CompiledRuntime rt;\n"
+                    + "    private final dev.harmonia.core.render.RenderFrame frame;\n"
+                    + "    private final dev.harmonia.api.render.RenderContext ctx;\n"
+                    + "    private final java.util.Map<String, dev.harmonia.api.render.SlotContent> slots;\n"
+                    + "    CallSlots(String[] names, int[] fragments, CompiledRuntime rt,"
+                    + " dev.harmonia.core.render.RenderFrame frame, dev.harmonia.api.render.RenderContext ctx,"
+                    + " java.util.Map<String, dev.harmonia.api.render.SlotContent> slots) {\n"
+                    + "      super(names, fragments);\n"
+                    + "      this.rt = rt;\n      this.frame = frame;\n      this.ctx = ctx;\n      this.slots = slots;\n"
+                    + "    }\n"
+                    + "    @Override\n"
+                    + "    protected void renderFragment(int index, Appendable out) throws java.io.IOException {\n"
+                    + "      fragment(index, rt, frame, ctx, out, slots);\n"
+                    + "    }\n"
+                    + "  }\n";
         }
 
         String fragmentMembers() {
@@ -1044,7 +1112,7 @@ public final class CompiledProgramGenerator {
         /** Emits statements computing one interpolation part and returns the variable holding its text. */
         private String interpolationValue(
                 InterpolationValue part, int current, int attribute, int index, int level) {
-            String slow = "rt.part(" + current + ", " + attribute + ", " + index + ", frame, ctx)";
+            String slow = "rt.part(" + current + ", " + attribute + ", " + index + ", " + frameRef + ", ctx)";
             String fast = part.value().message() == null ? expression(part.value().expression()) : null;
             String text = "s" + ids++;
             lastValue = "null";
@@ -1070,15 +1138,15 @@ public final class CompiledProgramGenerator {
                     : preparation.each(meta.eachDirective().attribute(), false);
             String fast = specification.expression() != null ? expression(specification.expression()) : null;
             if (fast == null) {
-                statement(level, "java.util.List<?> items" + id + " = rt.eachValues(" + current + ", frame, ctx);");
+                statement(level, "java.util.List<?> items" + id + " = rt.eachValues(" + current + ", " + frameRef + ", ctx);");
             } else {
                 statement(level, "Object source" + id + " = " + fast + ";");
                 statement(level, "java.util.List<?> items" + id + " = source" + id + " == F ? rt.eachValues("
-                        + current + ", frame, ctx) : rt.iterable(source" + id + ");");
+                        + current + ", " + frameRef + ", ctx) : rt.iterable(source" + id + ");");
             }
             statement(level, "int count" + id + " = items" + id + ".size();");
             statement(level, "try (dev.harmonia.core.render.RenderFrame.IterationScope scope" + id
-                    + " = rt.pushEach(" + current + ", frame)) {");
+                    + " = rt.pushEach(" + current + ", " + frameRef + ")) {");
             statement(level + 1, "for (int index" + id + " = 0; index" + id + " < count" + id + "; index"
                     + id + "++) {");
             statement(level + 2, "Object item" + id + " = items" + id + ".get(index" + id + ");");
@@ -1129,11 +1197,11 @@ public final class CompiledProgramGenerator {
             int count = specification.names().length;
             Map<String, String> saved = new HashMap<>(scope);
             statement(level, "dev.harmonia.core.render.RenderFrame.WithScope with" + id + " = rt.openWith("
-                    + current + ", frame);");
+                    + current + ", " + frameRef + ");");
             statement(level, "try {");
             for (int index = 0; index < count; index++) {
                 String local = "w" + id + "x" + index;
-                String slow = "rt.withValue(" + current + ", " + index + ", frame, ctx)";
+                String slow = "rt.withValue(" + current + ", " + index + ", " + frameRef + ", ctx)";
                 String fast = specification.expressions()[index] == null
                         ? null : expression(specification.expressions()[index]);
                 if (fast == null) {
@@ -1205,7 +1273,7 @@ public final class CompiledProgramGenerator {
                 position += 1 + count(list.get(index));
             }
             statement(level, "Object selected" + id + " = " + valueOrSlow(
-                    meta.switchOn(), "rt.selector(" + current + ", frame, ctx)", level) + ";");
+                    meta.switchOn(), "rt.selector(" + current + ", " + frameRef + ", ctx)", level) + ";");
             statement(level, "int chosen" + id + " = -1;");
             int fallback = -1;
             for (int index = 0; index < sites.length; index++) {
@@ -1218,7 +1286,7 @@ public final class CompiledProgramGenerator {
                 }
                 statement(level, "if (chosen" + id + " < 0) {");
                 String candidate = valueOrSlow(
-                        branch.branch(), "rt.branch(" + sites[index] + ", frame, ctx)", level + 1);
+                        branch.branch(), "rt.branch(" + sites[index] + ", " + frameRef + ", ctx)", level + 1);
                 statement(level + 1, "if (CompiledRuntime.sameValue(selected" + id + ", " + candidate + ")) {");
                 statement(level + 2, "chosen" + id + " = " + sites[index] + ";");
                 statement(level + 1, "}");
@@ -1263,7 +1331,7 @@ public final class CompiledProgramGenerator {
                 constant(staticStart(target, meta));
             } else {
                 if (!dynamicStart(target, meta, current, inner)) {
-                    statement(inner, "rt.startTag(" + current + ", frame, ctx, out);");
+                    statement(inner, "rt.startTag(" + current + ", " + frameRef + ", ctx, out);");
                 }
             }
             int childSite = site;
@@ -1284,7 +1352,7 @@ public final class CompiledProgramGenerator {
         }
 
         private void textDirective(PreparedDirective directive, String method, String escaper, int current, int level) {
-            String slow = "rt." + method + "(" + current + ", frame, ctx, out);";
+            String slow = "rt." + method + "(" + current + ", " + frameRef + ", ctx, out);";
             String fast = directive.value() != null && directive.value().message() == null
                     ? expression(directive.value().expression())
                     : null;
@@ -1365,7 +1433,7 @@ public final class CompiledProgramGenerator {
                 AttributeNode attribute = attributes.get(index);
                 String name = attribute.name().toLowerCase(Locale.ROOT);
                 if (name.startsWith("comp:attr-")) {
-                    String slow = "rt.dynamicAttr(" + current + ", " + index + ", frame, ctx)";
+                    String slow = "rt.dynamicAttr(" + current + ", " + index + ", " + frameRef + ", ctx)";
                     String fast = attribute.value().trim().startsWith("@{") ? null : attributeExpression(attribute);
                     if (fast == null) {
                         statement(level, "String a" + id + "_" + index + " = " + slow + ";");
@@ -1376,7 +1444,7 @@ public final class CompiledProgramGenerator {
                                 + slow + " : CompiledRuntime.attributeValue(d" + id + "_" + index + ");");
                     }
                 } else if (name.startsWith("comp:class-")) {
-                    String slow = "rt.flag(" + current + ", " + index + ", frame, ctx)";
+                    String slow = "rt.flag(" + current + ", " + index + ", " + frameRef + ", ctx)";
                     String fast = attributeExpression(attribute);
                     if (fast == null) {
                         statement(level, "boolean f" + id + "_" + index + " = " + slow + ";");
@@ -1465,7 +1533,7 @@ public final class CompiledProgramGenerator {
                 PreparedElement meta, AttributeNode attribute, int current, int index, String local, int level) {
             Interpolation interpolation = meta.attributes().get(index).interpolation();
             if (interpolation == null) {
-                statement(level, "String " + local + " = rt.attr(" + current + ", " + index + ", frame, ctx);");
+                statement(level, "String " + local + " = rt.attr(" + current + ", " + index + ", " + frameRef + ", ctx);");
                 return;
             }
             StringBuilder concatenation = new StringBuilder();

@@ -1,7 +1,6 @@
 package dev.harmonia.core.render;
 
 import dev.harmonia.api.render.RenderContext;
-import dev.harmonia.api.render.SlotContent;
 import dev.harmonia.core.ast.template.AttributeNode;
 import dev.harmonia.core.ast.template.ElementNode;
 import dev.harmonia.core.expression.ExpressionEvaluator;
@@ -84,11 +83,6 @@ public final class CompiledRuntime {
     /** The frame a component renders in: context variables under its parameters, as for {@link #call}. */
     public RenderFrame componentFrame(RenderContext context, String[] names, Object[] values) {
         return RenderFrame.layered(context.variables(), new PackedMap<>(names, values, names.length));
-    }
-
-    /** The slots of a direct call; {@code names} are shared by every call of the site. */
-    public Map<String, SlotContent> slots(String[] names, SlotContent[] contents) {
-        return new PackedMap<>(names, contents, names.length);
     }
 
     /** The value of a literal parameter default, converted as for {@link #call}. */
