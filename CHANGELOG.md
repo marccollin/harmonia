@@ -5,10 +5,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-20
+
 ### Added
 - Development mode: `harmonia.development-sources` lists directories, such as `src/main/resources`,
   read before the class path, so saving a template is enough to see it. Spring, Quarkus and Micronaut
   share the same development engine, `DevelopmentTemplateEngine`, in core.
+- Templates: maps and collections expose read-only members. A `Map` has `values()`, `keySet()`,
+  `get()`, `isEmpty()`, `containsKey()` and `containsValue()`; a `Collection` has `isEmpty()` and
+  `contains()`. Iterating a map gives entries typed as `Map.Entry<K,V>` with `key` and `value`.
+- Validation follows type arguments at every level, so with a `Map<String, List<Product>>`,
+  `groups.get('a')[0]` is a `Product`. Type arguments of user-defined parameterized types are
+  substituted whatever the type parameter is named, and the annotation processor records type
+  parameter bounds, used for raw and wildcard uses.
+- Type signatures: type-use annotations such as `List<@NonNull Product>` are skipped instead of
+  failing validation, bounded type parameters are parsed, and simple names of `java.lang` types and
+  `java.util` collections are resolved.
+- CI: a job runs the Spring starter and Spring integration tests against Spring Boot 4
+  (`-PspringBootVersion=<version>`).
 
 ### Changed
 - Development mode: each request compares the modification time and size of the template files
@@ -144,7 +158,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Initial release.
 
-[Unreleased]: https://github.com/marccollin/harmonia/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/marccollin/harmonia/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/marccollin/harmonia/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/marccollin/harmonia/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/marccollin/harmonia/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/marccollin/harmonia/compare/v0.2.0...v0.3.0
