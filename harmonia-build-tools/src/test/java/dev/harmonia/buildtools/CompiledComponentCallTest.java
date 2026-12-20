@@ -56,6 +56,14 @@ class CompiledComponentCallTest {
             <section><comp:card title="${heading}"><comp:fill slot="head"><comp:slot name="head"></comp:slot></comp:fill>panel body</comp:card><comp:badge label="${heading}" extra="p"></comp:badge></section>
             """;
 
+    /**
+     * A component whose body hands work to the runtime: the loop and the index need its frame, which a direct
+     * call does not pass and the body builds.
+     */
+    private static final String LIST = """
+            <ol comp:each="v, s : ${values}"><li>${s.count}:${v.name}</li></ol><p>${values[1].name}</p><comp:slot name="default">none</comp:slot>
+            """;
+
     private static final String PAGE = """
             <section comp:each="it, st : ${items}">
             <comp:card title="${it.name}" tone="${it.tone}">${st.count}:${it.name}<comp:fill slot="head"><b>${it.name}</b><comp:badge label="${it.name}" extra="x"></comp:badge></comp:fill></comp:card>
@@ -67,6 +75,7 @@ class CompiledComponentCallTest {
             <comp:badge label="${it.name}"></comp:badge>
             <comp:panel heading="${it.name}"><comp:fill slot="head"><i>${it.tone}</i></comp:fill></comp:panel>
             <comp:panel heading="${it.name}"></comp:panel>
+            <comp:list values="${items}">L ${it.name}</comp:list>
             </section>
             """;
 
@@ -87,7 +96,12 @@ class CompiledComponentCallTest {
             List.of(parameter("heading", "java.lang.String", true, ParameterContract.DefaultKind.NONE, null)),
             List.of(new SlotContract("head", false, true)));
 
-    private static final List<ComponentContract> CONTRACTS = List.of(CARD_CONTRACT, BADGE_CONTRACT, PANEL_CONTRACT);
+    private static final ComponentContract LIST_CONTRACT = contract("list", "components/list.html", LIST,
+            List.of(parameter("values", "java.util.List<java.lang.Object>", true, ParameterContract.DefaultKind.NONE, null)),
+            List.of(new SlotContract("default", false, true)));
+
+    private static final List<ComponentContract> CONTRACTS =
+            List.of(CARD_CONTRACT, BADGE_CONTRACT, PANEL_CONTRACT, LIST_CONTRACT);
 
     private static final Map<String, String> TEMPLATES = templates();
 
@@ -97,19 +111,26 @@ class CompiledComponentCallTest {
         String page = sources.get("page.html");
 
         // Direct: evaluated and literal values, literal and null defaults, an empty fill, a call nested in a fill,
-        // and the two panel calls.
-        assertEquals(8, count(page, ".direct("), page);
+        // the two panel calls and the list call.
+        assertEquals(9, count(page, ".direct("), page);
         assertTrue(page.contains("CompiledRuntime.parameterDefault(\"ok\", \"java.lang.String\")")
                 && page.contains("CompiledRuntime.parameterDefault(\"3\", \"int\")"), page);
-        assertTrue(page.contains("output -> { }"), page);
+        // One object holds the slots of a call: fragments by index, -1 for the empty fill, and no lambda.
+        assertTrue(page.contains("new CallSlots(SLOTS") && page.contains("FRAGMENTS") && page.contains(" = {-1};")
+                && !page.contains("output ->"), page);
         // Each direct call keeps the runtime as fallback; only two sites have nothing else: the interpolated
         // title, and the badge that omits extra, which has no default.
-        assertEquals(10, count(page, "rt.call("), page);
+        assertEquals(11, count(page, "rt.call("), page);
 
         String panel = sources.get("components/panel.html");
         // The card call forwards a slot, so it keeps the runtime; the badge call is direct.
         assertEquals(1, count(panel, ".direct("), panel);
         assertTrue(panel.contains("public void direct("), panel);
+        // A direct call passes the values as arguments and no frame; the list's body builds it for the runtime.
+        String list = sources.get("components/list.html");
+        assertTrue(list.contains("Object arg0) throws java.io.IOException {\n    body(rt, null, ctx, out, slots, arg0);")
+                && list.contains("(frame != null ? frame : (frame = rt.componentFrame(ctx, PARAMETERS, new Object[] {arg0})))"),
+                list);
     }
 
     @Test
@@ -122,7 +143,8 @@ class CompiledComponentCallTest {
                 && expected.contains("<h2>T b</h2>") && expected.contains("<b>a&lt;1&gt;</b>")
                 && expected.contains("<div>1:a&lt;1&gt;</div>") && expected.contains("fallback head")
                 && expected.contains("data-count=\"3\"") && expected.contains("<i>warn</i>")
-                && expected.contains("panel body") && expected.contains("a&lt;1&gt;|x"), expected);
+                && expected.contains("panel body") && expected.contains("a&lt;1&gt;|x")
+                && expected.contains("<li>2:b</li></ol><p>b</p>L a&lt;1&gt;") && expected.contains("L b"), expected);
     }
 
     @Test
@@ -143,7 +165,7 @@ class CompiledComponentCallTest {
         // The card's renderer is not registered: the card is interpreted and nothing calls it directly.
         List<CompiledTemplate> withoutCard = compiled.stream()
                 .filter(template -> !template.templatePath().equals("components/card.html")).toList();
-        assertSameOutcomes(CONTRACTS, withoutCard, Map.of("page.html", "badge panel", "components/panel.html", "badge"));
+        assertSameOutcomes(CONTRACTS, withoutCard, Map.of("page.html", "badge list panel", "components/panel.html", "badge"));
 
         // The engine loaded a card contract with another default than the one the callers were generated
         // against: linking it would pass the old default, so the callers keep the runtime path.
@@ -151,8 +173,8 @@ class CompiledComponentCallTest {
                 List.of(CARD_CONTRACT.parameters().get(0),
                         parameter("tone", "java.lang.String", false, ParameterContract.DefaultKind.LITERAL, "changed")),
                 CARD_CONTRACT.slots());
-        String outcome = assertSameOutcomes(List.of(changedCard, BADGE_CONTRACT, PANEL_CONTRACT), compiled,
-                Map.of("page.html", "badge panel", "components/panel.html", "badge"));
+        String outcome = assertSameOutcomes(List.of(changedCard, BADGE_CONTRACT, PANEL_CONTRACT, LIST_CONTRACT), compiled,
+                Map.of("page.html", "badge list panel", "components/panel.html", "badge"));
         assertTrue(outcome.contains("data-tone=\"changed\"") && !outcome.contains("data-tone=\"ok\""), outcome);
     }
 
@@ -165,11 +187,11 @@ class CompiledComponentCallTest {
         ComponentContract reordered = new ComponentContract(CARD_CONTRACT.name(), CARD_CONTRACT.javaType(),
                 CARD_CONTRACT.templatePath(), CARD_CONTRACT.templateDigest(), reversed(CARD_CONTRACT.parameters()),
                 CARD_CONTRACT.slots(), CARD_CONTRACT.dependencies());
-        sources.put("components/card.html", generated(List.of(reordered, BADGE_CONTRACT, PANEL_CONTRACT))
+        sources.put("components/card.html", generated(List.of(reordered, BADGE_CONTRACT, PANEL_CONTRACT, LIST_CONTRACT))
                 .get("components/card.html"));
 
         assertSameOutcomes(CONTRACTS, compile(directory, sources),
-                Map.of("page.html", "badge panel", "components/panel.html", "badge"));
+                Map.of("page.html", "badge list panel", "components/panel.html", "badge"));
     }
 
     @Test
@@ -182,12 +204,12 @@ class CompiledComponentCallTest {
         List<CompiledTemplate> compiled = compile(directory, sources).stream()
                 .filter(template -> !template.getClass().getName().equals("gen.Page1")).toList();
 
-        assertSameOutcomes(CONTRACTS, compiled, Map.of("page.html", "badge panel", "components/panel.html", "badge"));
+        assertSameOutcomes(CONTRACTS, compiled, Map.of("page.html", "badge list panel", "components/panel.html", "badge"));
     }
 
     /** Components each renderer calls directly when every callee is linked. */
     private static final Map<String, String> ALL_LINKED =
-            Map.of("page.html", "badge card panel", "components/panel.html", "badge");
+            Map.of("page.html", "badge card list panel", "components/panel.html", "badge");
 
     /**
      * Renders the page with the interpreter and with the renderers under every policy, checks which components
@@ -325,6 +347,7 @@ class CompiledComponentCallTest {
         templates.put("components/card.html", CARD);
         templates.put("components/badge.html", BADGE);
         templates.put("components/panel.html", PANEL);
+        templates.put("components/list.html", LIST);
         return templates;
     }
 

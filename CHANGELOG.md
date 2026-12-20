@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Changed
+- Compiled templates: a direct component call passes its parameter values as Java arguments and its slots as
+  one object per call that renders the caller's fill methods by index, and the component builds its variable
+  frame only when its code needs one. About 12% faster and 16% less allocation on the component benchmark
+  page. Gradle generator version bumped to 5.
 - Compiled mode: values that are exactly a JDK number or boolean (`Integer`, `Long`, `BigDecimal`, `Boolean`,
   ...) are written to text and `comp:attr-*` output without the escape scan, since their text cannot contain a
   character that needs escaping. Subclasses and any other type are escaped as before.

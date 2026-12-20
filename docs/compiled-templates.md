@@ -34,9 +34,10 @@ build logs why; the template stays compiled and the build does not fail.
 ### Direct component calls
 
 When a component of the same build has a generated renderer, a call to it can skip the runtime's component
-machinery and call that renderer directly, with the parameter values in a plain array and the slots as
-calls to the caller's generated fill methods. The component's renderer receives the parameters it reads as
-Java arguments instead of looking them up by name.
+machinery and call that renderer directly, with the parameter values as Java arguments and the slots as one
+object that renders the caller's generated fill methods by index. The component's renderer uses the values
+without looking them up by name, and builds the variable frame a runtime call would give it only when its
+code needs one: a loop, an element or expression it hands to the runtime, or a call that passes slots.
 
 A call is generated direct only when it is valid without the runtime's checks: every attribute is a declared
 parameter, given once, as a `${...}` expression the generator compiles or as plain text; every parameter
@@ -102,7 +103,7 @@ In-process rendering, 200 rows, compared with the interpreter:
 | Template | Speed-up |
 |---|---|
 | `orders.html` (no components) | about 4.7x |
-| `orders-components.html` (components and slots) | about 7x to 8x |
+| `orders-components.html` (components and slots) | about 8x |
 
 Through Spring MVC and HTTP (wrk, 200 rows, JDK 27, `-Xms1g -Xmx1g`, the runner's default settings), where
 Tomcat and Spring add a fixed cost:
