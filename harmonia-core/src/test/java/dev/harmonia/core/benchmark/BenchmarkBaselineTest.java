@@ -3,10 +3,8 @@ package dev.harmonia.core.benchmark;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.harmonia.api.cache.CacheKey;
 import dev.harmonia.api.render.RenderContext;
 import dev.harmonia.core.HarmoniaTemplateEngine;
-import dev.harmonia.core.cache.DefaultFragmentCache;
 import dev.harmonia.core.parser.html.HtmlTemplateParser;
 import dev.harmonia.core.source.ResourceOrigin;
 import dev.harmonia.core.source.SourceResource;
@@ -49,19 +47,6 @@ final class BenchmarkBaselineTest {
                     "allocation-baseline.html", RenderContext.strict(Map.of("name", "user-" + index)));
         }
         assertEquals("<p>user-999</p>", last);
-    }
-
-    @Test
-    void cache_baseline_has_one_miss_then_stable_hits() {
-        DefaultFragmentCache cache = new DefaultFragmentCache(8, 8_192);
-        CacheKey key = new CacheKey("benchmark:card", 1, 0, "digest", List.of("Ada"), Map.of(), null);
-        assertTrue(cache.get(key).isEmpty());
-        cache.put(key, "<p>Ada</p>");
-        for (int index = 0; index < 1_000; index++) {
-            assertEquals("<p>Ada</p>", cache.get(key).orElseThrow());
-        }
-        assertEquals(1_000, cache.statistics().hits());
-        assertEquals(1, cache.statistics().misses());
     }
 
     @Test

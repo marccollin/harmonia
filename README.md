@@ -263,7 +263,6 @@ covered in the [Spring Boot](docs/spring.md), [Quarkus](docs/quarkus.md) and
 | [Processor](harmonia-processor/README.md) | Annotation processing and generated accessors and metadata. |
 | [Testkit](harmonia-testkit/README.md) | Shared fixtures and assertion helpers. |
 | [Native image](docs/native-image.md) | Generated access and resource registration. |
-| [Fragment caching](docs/caching.md) | Cache identity and isolation requirements. |
 | [Compiled templates](docs/compiled-templates.md) | Build-time generated renderers, how to switch between compiled and interpreted mode, and performance. |
 | [Benchmarks](benchmarks/spring-boot/README.md) | Workload, methodology and performance comparisons. |
 
