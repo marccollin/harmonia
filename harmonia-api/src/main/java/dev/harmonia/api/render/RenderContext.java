@@ -38,10 +38,14 @@ public record RenderContext(
     /** Creates a context that fails when a template references a missing value. */
     public static RenderContext strict(Map<String, ?> variables) {
         Objects.requireNonNull(variables, "variables");
-        Map<String, Object> copy = new LinkedHashMap<>();
-        variables.forEach((name, value) -> copy.put(Objects.requireNonNull(name, "variable name"), value));
+        for (String name : variables.keySet()) {
+            Objects.requireNonNull(name, "variable name");
+        }
+        // The canonical constructor copies the variables; this only checks the names, without a second copy.
+        @SuppressWarnings("unchecked")
+        Map<String, Object> values = (Map<String, Object>) variables;
         return new RenderContext(
-                copy, Locale.ROOT, UnresolvedValuePolicy.THROW, RenderDiagnosticSink.NO_OP, MessageResolver.NONE);
+                values, Locale.ROOT, UnresolvedValuePolicy.THROW, RenderDiagnosticSink.NO_OP, MessageResolver.NONE);
     }
 
     /** Returns a copy of this context that uses {@code value} for message lookup and formatting. */
