@@ -204,6 +204,8 @@ public final class RenderFrame {
     private static final class IterationLayer implements Layer {
         private final String itemName;
         private final String stateName;
+        /** Names are interned, so a name that is the item name by identity is it, unless the state shares it. */
+        private final boolean distinct;
         private Object item;
         private IterationState state;
         private int index;
@@ -212,6 +214,7 @@ public final class RenderFrame {
         IterationLayer(String itemName, String stateName) {
             this.itemName = itemName;
             this.stateName = stateName;
+            this.distinct = !itemName.equals(stateName);
         }
 
         private IterationState state() {
@@ -225,12 +228,18 @@ public final class RenderFrame {
 
         @Override
         public Object get(String name, Object absent) {
+            if (name == itemName && distinct) return item;
             if (name.equals(stateName)) return state();
             return name.equals(itemName) ? item : absent;
         }
 
         @Override
         public boolean lookup(String name, LookupState result) {
+            if (name == itemName && distinct) {
+                result.found = true;
+                result.value = item;
+                return true;
+            }
             if (name.equals(stateName)) {
                 result.found = true;
                 result.value = state();

@@ -1,5 +1,8 @@
 package dev.harmonia.core.render;
 
+import dev.harmonia.api.registry.ComponentContract;
+import dev.harmonia.api.registry.ParameterContract;
+import dev.harmonia.api.registry.SlotContract;
 import dev.harmonia.api.render.RenderContext;
 import dev.harmonia.core.ast.expression.Expression;
 import dev.harmonia.core.ast.template.AttributeNode;
@@ -64,12 +67,23 @@ public final class CompiledProgramGenerator {
      * exact-class check that falls back to the generated accessor.
      */
     public String generate(RenderProgram program, String packageName, String className, CompiledTypes types) {
+        return generate(program, packageName, className, types, CompiledCalls.none());
+    }
+
+    /**
+     * Returns the source of {@code packageName.className} for {@code program}, with typed reads as above. When
+     * {@code calls} gives the template's own component contract, the class gets a {@code direct} entry point
+     * other renderers can call; calls to the components of {@code calls} that are statically valid call their
+     * renderer directly once the engine has linked it, and go through the runtime otherwise.
+     */
+    public String generate(
+            RenderProgram program, String packageName, String className, CompiledTypes types, CompiledCalls calls) {
         ExpressionParser parser = new ExpressionParser();
         RenderPreparation preparation = new RenderPreparation(parser);
         PreparedPrograms prepared = preparation.prepare(List.of(program));
         ValueResolver resolver = new ValueResolver(new ExpressionEvaluator(type -> Optional.empty()), parser);
         Emitter emitter = new Emitter(
-                prepared, preparation, new StartTagWriter(resolver, new Interpolator(resolver)), types);
+                prepared, preparation, new StartTagWriter(resolver, new Interpolator(resolver)), types, calls);
         emitter.path = program.template().resource().logicalPath();
         emitter.children(program.instructions(), 1);
         emitter.flush(1);
@@ -86,19 +100,53 @@ public final class CompiledProgramGenerator {
                 .append("  public String sourceDigest() { return ")
                 .append(literal(program.template().resource().sha256())).append("; }\n")
                 .append("  public int siteCount() { return ").append(emitter.site).append("; }\n")
-                .append(emitter.fragmentMembers()).append('\n')
+                .append(emitter.fragmentMembers())
+                .append(emitter.calleeMembers()).append('\n')
                 .append("  private static final Object F = CompiledRuntime.FAIL;\n")
+                .append(entryPoints(calls.self(), emitter))
                 .append(emitter.fields).append('\n')
                 .append(emitter.methods).append('\n')
-                .append("  @Override\n")
-                .append("  protected void render(dev.harmonia.core.render.CompiledRuntime rt,")
-                .append(" dev.harmonia.core.render.RenderFrame frame, dev.harmonia.api.render.RenderContext ctx,")
-                .append(" Appendable out, java.util.Map<String, dev.harmonia.api.render.SlotContent> slots)")
-                .append(" throws java.io.IOException {\n")
-                .append(emitter.roots())
-                .append(emitter.code)
-                .append("  }\n}\n");
+                .append("}\n");
         return source.toString();
+    }
+
+    /**
+     * The render method, and for a component the entry point for direct calls. A component's body is a method
+     * that receives the parameters it reads as arguments: {@code render} looks them up in the frame the runtime
+     * built, {@code direct} passes the values of the call, in the frame a runtime call would build.
+     */
+    private static String entryPoints(ComponentContract self, Emitter emitter) {
+        String signature = "(CompiledRuntime rt, dev.harmonia.core.render.RenderFrame frame,"
+                + " dev.harmonia.api.render.RenderContext ctx, Appendable out,"
+                + " java.util.Map<String, dev.harmonia.api.render.SlotContent> slots";
+        if (self == null) {
+            return "  @Override\n  protected void render" + signature + ") throws java.io.IOException {\n"
+                    + emitter.roots() + emitter.code + "  }\n";
+        }
+        List<String> parameterNames = self.parameters().stream().map(ParameterContract::name).toList();
+        Set<String> passed = new LinkedHashSet<>();
+        StringBuilder declaration = new StringBuilder();
+        StringBuilder looked = new StringBuilder();
+        StringBuilder given = new StringBuilder();
+        emitter.rootLocals.forEach((name, local) -> {
+            int index = parameterNames.indexOf(name);
+            if (index < 0) return;
+            passed.add(name);
+            declaration.append(", Object ").append(local);
+            looked.append(", rt.root(frame, ").append(literal(name)).append(")");
+            given.append(", parameters[").append(index).append("]");
+        });
+        List<String> names = parameterNames.stream().map(CompiledProgramGenerator::literal).toList();
+        return "  private static final String[] PARAMETERS = {" + String.join(", ", names) + "};\n"
+                + "  @Override\n  protected void render" + signature + ") throws java.io.IOException {\n"
+                + "    body(rt, frame, ctx, out, slots" + looked + ");\n  }\n"
+                + "  /** Renders this component with the values of its parameters in contract order. */\n"
+                + "  public void direct(CompiledRuntime rt, dev.harmonia.api.render.RenderContext ctx, Appendable out,"
+                + " java.util.Map<String, dev.harmonia.api.render.SlotContent> slots, Object[] parameters)"
+                + " throws java.io.IOException {\n"
+                + "    body(rt, rt.componentFrame(ctx, PARAMETERS, parameters), ctx, out, slots" + given + ");\n  }\n"
+                + "  private void body" + signature + declaration + ") throws java.io.IOException {\n"
+                + emitter.roots(passed) + emitter.code + "  }\n";
     }
 
     private static String indent(int level) {
@@ -191,6 +239,9 @@ public final class CompiledProgramGenerator {
         /** Static type of each Java local holding a template variable, when known; locals are never reused. */
         private final Map<String, TypeRef> localTypes = new HashMap<>();
         private final CompiledTypes typed;
+        private final CompiledCalls calls;
+        /** The components called directly, by name, with their callee index. */
+        private final Map<String, Integer> calleeIndexes = new LinkedHashMap<>();
         private Map<String, String> rootLocals = new LinkedHashMap<>();
         /**
          * In a fragment, the static types of the variables of the enclosing scopes, by template name: the
@@ -206,11 +257,35 @@ public final class CompiledProgramGenerator {
         private int site;
         private int ids;
 
-        Emitter(PreparedPrograms prepared, RenderPreparation preparation, StartTagWriter tags, CompiledTypes typed) {
+        Emitter(PreparedPrograms prepared, RenderPreparation preparation, StartTagWriter tags, CompiledTypes typed,
+                CompiledCalls calls) {
             this.prepared = prepared;
             this.preparation = preparation;
             this.tags = tags;
             this.typed = typed;
+            this.calls = calls;
+        }
+
+        String calleeMembers() {
+            if (calleeIndexes.isEmpty()) {
+                return "";
+            }
+            List<String> names = new ArrayList<>();
+            List<String> classes = new ArrayList<>();
+            List<String> fingerprints = new ArrayList<>();
+            calleeIndexes.keySet().forEach(name -> {
+                CompiledCalls.Callee callee = calls.callees().get(name);
+                names.add(literal(name));
+                classes.add(literal(callee.className()));
+                fingerprints.add(literal(CompiledCalls.fingerprint(callee.contract())));
+            });
+            return "  private static final String[] CALLEE_NAMES = {" + String.join(", ", names) + "};\n"
+                    + "  private static final String[] CALLEE_CLASSES = {" + String.join(", ", classes) + "};\n"
+                    + "  private static final String[] CALLEE_CONTRACTS = {" + String.join(", ", fingerprints) + "};\n"
+                    + "  public int calleeCount() { return " + calleeIndexes.size() + "; }\n"
+                    + "  public String calleeName(int index) { return CALLEE_NAMES[index]; }\n"
+                    + "  public String calleeClass(int index) { return CALLEE_CLASSES[index]; }\n"
+                    + "  public String calleeFingerprint(int index) { return CALLEE_CONTRACTS[index]; }\n";
         }
 
         /** The static type of {@code expression} in the current scope, or null when it is not known. */
@@ -233,9 +308,18 @@ public final class CompiledProgramGenerator {
         }
 
         String roots() {
+            return roots(Set.of());
+        }
+
+        /** Declarations of the root locals, except those of {@code passed}, which the method receives. */
+        String roots(Set<String> passed) {
             StringBuilder result = new StringBuilder();
-            rootLocals.forEach((name, local) -> result.append(indent(1)).append("Object ").append(local)
-                    .append(" = rt.root(frame, ").append(literal(name)).append(");\n"));
+            rootLocals.forEach((name, local) -> {
+                if (!passed.contains(name)) {
+                    result.append(indent(1)).append("Object ").append(local)
+                            .append(" = rt.root(frame, ").append(literal(name)).append(");\n");
+                }
+            });
             return result.toString();
         }
 
@@ -627,7 +711,9 @@ public final class CompiledProgramGenerator {
         private void call(RenderInstruction.Element element, PreparedElement meta, int current, int level) {
             List<AttributeNode> attributes = element.target().attributes();
             List<String> values = new ArrayList<>();
+            List<String> names = new ArrayList<>();
             boolean any = false;
+            boolean direct = true;
             for (int index = 0; index < attributes.size(); index++) {
                 AttributeNode attribute = attributes.get(index);
                 if (attribute.name().startsWith("comp:")) {
@@ -635,22 +721,24 @@ public final class CompiledProgramGenerator {
                 }
                 String fast = null;
                 String text = attribute.value().trim();
+                boolean expression = Interpolator.isSingleExpression(attribute.value());
                 if (text.startsWith("${") && Interpolator.isSingleExpression(text) && index < meta.attributes().size()) {
                     PreparedValue value = meta.attributes().get(index).value();
                     fast = value == null || value.message() != null ? null : expression(value.expression());
                 }
                 any |= fast != null;
                 values.add(fast == null ? "F" : fast);
+                names.add(attribute.name());
+                // A direct call needs every value: evaluated here, or a plain literal written as is.
+                if (fast == null && (expression || Interpolator.hasExpression(attribute.value()))) {
+                    direct = false;
+                }
             }
-            String array = "null";
-            if (any) {
-                array = "pv" + ids++;
-                statement(level, "Object[] " + array + " = {" + String.join(", ", values) + "};");
-            }
-            statement(level, "rt.call(" + current + ", " + array + ", frame, ctx, out, slots);");
             int start = current + 1;
             List<RenderInstruction> implicit = new ArrayList<>();
             List<Integer> implicitSites = new ArrayList<>();
+            List<String> slotNames = new ArrayList<>();
+            List<Integer> slotFragments = new ArrayList<>();
             for (RenderInstruction child : element.children()) {
                 if (child instanceof RenderInstruction.Element fill
                         && fill.target().name().equalsIgnoreCase("comp:fill")) {
@@ -660,25 +748,201 @@ public final class CompiledProgramGenerator {
                         sites.add(next);
                         next += 1 + count(inner);
                     }
-                    fragment(fill.children(), sites);
+                    String slot = attribute(fill.target(), "slot");
+                    if (slot == null || forwards(fill.children()) || slotNames.contains(slot)) {
+                        direct = false;
+                    }
+                    slotNames.add(slot);
+                    slotFragments.add(fragment(fill.children(), sites));
                 } else {
                     implicit.add(child);
                     implicitSites.add(start);
                 }
                 start += 1 + count(child);
             }
-            fragment(implicit, implicitSites);
+            int implicitFragment = fragment(implicit, implicitSites);
             site = current + 1 + (start - current - 1);
+            String tag = element.target().name();
+            CompiledCalls.Callee callee = tag.regionMatches(true, 0, "comp:", 0, 5)
+                    ? calls.callees().get(tag.substring(5)) : null;
+            String arguments = direct && callee != null ? directArguments(callee.contract(), names, attributes, values) : null;
+            List<String> slotValues = arguments == null ? null
+                    : directSlots(callee.contract(), slotNames, slotFragments, implicit.isEmpty() ? -1 : implicitFragment,
+                            !implicit.isEmpty());
+            if (slotValues == null) {
+                String array = "null";
+                if (any) {
+                    array = "pv" + ids++;
+                    statement(level, "Object[] " + array + " = {" + String.join(", ", values) + "};");
+                }
+                statement(level, "rt.call(" + current + ", " + array + ", frame, ctx, out, slots);");
+                return;
+            }
+            int id = ids++;
+            int index = calleeIndexes.computeIfAbsent(callee.contract().name(), name -> calleeIndexes.size());
+            String type = callee.className();
+            List<String> locals = new ArrayList<>();
+            List<String> checks = new ArrayList<>();
+            for (int value = 0; value < values.size(); value++) {
+                String local = "q" + id + "_" + value;
+                locals.add(local);
+                if (!values.get(value).equals("F")) {
+                    statement(level, "Object " + local + " = " + values.get(value) + ";");
+                    checks.add(" && " + local + " != F");
+                }
+            }
+            statement(level, type + " c" + id + " = (" + type + ") rt.callee(" + index + ");");
+            statement(level, "if (c" + id + " != null" + String.join("", checks) + ") {");
+            String slotMap = "java.util.Map.of()";
+            if (!slotValues.isEmpty()) {
+                String slotNamesField = "SLOTS" + id;
+                fields.append("  private static final String[] ").append(slotNamesField).append(" = {")
+                        .append(String.join(", ", slotValues.subList(0, slotValues.size() / 2))).append("};\n");
+                slotMap = "rt.slots(" + slotNamesField + ", new dev.harmonia.api.render.SlotContent[] {"
+                        + String.join(", ", slotValues.subList(slotValues.size() / 2, slotValues.size())) + "})";
+            }
+            String arrayArguments = arguments;
+            for (int value = 0; value < values.size(); value++) {
+                arrayArguments = arrayArguments.replace("{V" + value + "}", locals.get(value));
+            }
+            statement(level + 1, "c" + id + ".direct(rt.calleeRuntime(" + index + "), ctx, out, " + slotMap
+                    + ", new Object[] {" + arrayArguments + "});");
+            statement(level, "} else {");
+            List<String> fallback = new ArrayList<>();
+            for (int value = 0; value < values.size(); value++) {
+                fallback.add(values.get(value).equals("F") ? "F" : locals.get(value));
+            }
+            statement(level + 1, "rt.call(" + current + ", " + (any ? "new Object[] {" + String.join(", ", fallback) + "}" : "null")
+                    + ", frame, ctx, out, slots);");
+            statement(level, "}");
+        }
+
+        /**
+         * The parameter values of a direct call in contract order, with {@code {Vn}} standing for the value of the
+         * n-th attribute, or null when the call is not statically valid and must keep the runtime path, which reports
+         * the error or applies the rules this does not reproduce.
+         */
+        private String directArguments(
+                ComponentContract contract, List<String> names, List<AttributeNode> attributes, List<String> values) {
+            if (new java.util.HashSet<>(names).size() != names.size()) {
+                return null;
+            }
+            List<String> result = new ArrayList<>();
+            for (ParameterContract parameter : contract.parameters()) {
+                int position = names.indexOf(parameter.name());
+                if (position >= 0) {
+                    if (values.get(position).equals("F")) {
+                        result.add(literal(literalValue(attributes, parameter.name())));
+                    } else {
+                        result.add("{V" + position + "}");
+                    }
+                } else if (parameter.defaultKind() == ParameterContract.DefaultKind.LITERAL) {
+                    String value = parameter.defaultValue().orElse(null);
+                    try {
+                        ComponentRenderer.literal(value, parameter.typeSignature());
+                    } catch (RuntimeException invalid) {
+                        return null;
+                    }
+                    String name = "DEFAULT" + ids++;
+                    fields.append("  private static final Object ").append(name)
+                            .append(" = CompiledRuntime.parameterDefault(").append(literal(value)).append(", ")
+                            .append(literal(parameter.typeSignature())).append(");\n");
+                    result.add(name);
+                } else if (parameter.defaultKind() == ParameterContract.DefaultKind.NULL) {
+                    result.add("null");
+                } else {
+                    // Required and missing is an error; optional without default leaves the name to the context.
+                    return null;
+                }
+            }
+            for (String name : names) {
+                if (contract.parameters().stream().noneMatch(parameter -> parameter.name().equals(name))) {
+                    return null;
+                }
+            }
+            return String.join(", ", result);
+        }
+
+        private static String literalValue(List<AttributeNode> attributes, String name) {
+            for (AttributeNode attribute : attributes) {
+                if (attribute.name().equals(name)) {
+                    return attribute.value();
+                }
+            }
+            throw new IllegalStateException(name);
+        }
+
+        /**
+         * The slot names, then the slot contents, of a direct call, or null when the slots are not statically valid.
+         */
+        private static List<String> directSlots(
+                ComponentContract contract, List<String> fills, List<Integer> fragments, int implicitFragment,
+                boolean hasImplicit) {
+            List<String> names = new ArrayList<>(fills);
+            List<Integer> contents = new ArrayList<>(fragments);
+            Set<String> declared = new java.util.HashSet<>();
+            contract.slots().forEach(slot -> declared.add(slot.name()));
+            for (String fill : fills) {
+                if (!fill.equals("children") && !declared.contains(fill)) {
+                    return null;
+                }
+            }
+            if (hasImplicit) {
+                String slot = declared.contains("default") ? "default" : "children";
+                if (names.contains(slot)) {
+                    return null;
+                }
+                names.add(slot);
+                contents.add(implicitFragment);
+            }
+            for (SlotContract slot : contract.slots()) {
+                if (slot.required() && !names.contains(slot.name())) {
+                    return null;
+                }
+            }
+            List<String> result = new ArrayList<>();
+            names.forEach(name -> result.add(literal(name)));
+            for (int content : contents) {
+                result.add(content < 0 ? "output -> { }"
+                        : "output -> f" + content + "(rt, frame, ctx, output, slots)");
+            }
+            return result;
+        }
+
+        private static String attribute(ElementNode element, String name) {
+            for (AttributeNode attribute : element.attributes()) {
+                if (attribute.name().equalsIgnoreCase(name)) {
+                    return attribute.value();
+                }
+            }
+            return null;
+        }
+
+        /** Whether a fill only forwards a slot the caller received, which the runtime resolves. */
+        private static boolean forwards(List<RenderInstruction> children) {
+            RenderInstruction.Element forwarded = null;
+            for (RenderInstruction instruction : children) {
+                if (instruction instanceof RenderInstruction.Literal literal && literal.text().isBlank()) continue;
+                if (forwarded != null || !(instruction instanceof RenderInstruction.Element element)
+                        || !element.target().name().equalsIgnoreCase("comp:slot")) {
+                    return false;
+                }
+                forwarded = element;
+            }
+            return forwarded != null;
         }
 
         private static int count(RenderInstruction instruction) {
             return instruction instanceof RenderInstruction.Element element ? descendants(element) : 0;
         }
 
-        /** Generates the method that renders {@code list}, whose instructions start at {@code starts}. */
-        private void fragment(List<RenderInstruction> list, List<Integer> starts) {
+        /**
+         * Generates the method that renders {@code list}, whose instructions start at {@code starts}, and returns its
+         * index, or -1 for an empty list.
+         */
+        private int fragment(List<RenderInstruction> list, List<Integer> starts) {
             if (list.isEmpty()) {
-                return;
+                return -1;
             }
             StringBuilder savedCode = code;
             StringBuilder savedPending = pending;
@@ -713,6 +977,7 @@ public final class CompiledProgramGenerator {
                     .append(" dev.harmonia.api.render.RenderContext ctx, Appendable out,")
                     .append(" java.util.Map<String, dev.harmonia.api.render.SlotContent> slots)")
                     .append(" throws java.io.IOException {\n").append(body).append("  }\n");
+            return index;
         }
 
         String fragmentMembers() {

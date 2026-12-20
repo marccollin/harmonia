@@ -13,7 +13,8 @@ templates or in the application.
 - Expressions made of variables, property reads, literals, `not`, unary `-`, `+ == != < <= > >= and or`,
   `?:` (elvis) and the ternary operator. Property reads use a per-site cache.
 - Component calls: parameter expressions, the content of `comp:fill` and the implicit slot content are
-  generated; `comp:slot` renders the supplied content or its fallback.
+  generated; `comp:slot` renders the supplied content or its fallback. See
+  [Direct component calls](#direct-component-calls).
 
 ### Typed property reads
 
@@ -29,6 +30,28 @@ are still read through their accessor.
 The build compiles the renderers that use direct reads against the application's classpath, in one
 compiler run. A renderer that does not compile this way is generated again without direct reads, and the
 build logs why; the template stays compiled and the build does not fail.
+
+### Direct component calls
+
+When a component of the same build has a generated renderer, a call to it can skip the runtime's component
+machinery and call that renderer directly, with the parameter values in a plain array and the slots as
+calls to the caller's generated fill methods. The component's renderer receives the parameters it reads as
+Java arguments instead of looking them up by name.
+
+A call is generated direct only when it is valid without the runtime's checks: every attribute is a declared
+parameter, given once, as a `${...}` expression the generator compiles or as plain text; every parameter
+the call omits has a literal or `null` default; the fills name declared slots, once each, and none only
+forwards a slot the caller received; required slots are filled. Any other call goes through the runtime as
+before, which reports contract errors and applies the rules a direct call does not reproduce.
+
+The engine decides, once, when it binds renderers. A call is linked only when the component of that name is
+rendered by the generated class the caller was built against, from the same class loader, with the same
+contract (parameters, their types, requirement and defaults, and slots). Otherwise, for example when a
+template or a contract was replaced, or the component's renderer was not bound, that call site goes through
+the runtime and the rest of the renderer stays compiled. At render time, a parameter value the generated code
+cannot resolve also sends that call through the runtime, so unresolved-value policies are unchanged.
+
+Components from other modules (component libraries) are always called through the runtime.
 
 ## What stays interpreted
 
@@ -78,7 +101,7 @@ In-process rendering, 200 rows, compared with the interpreter:
 | Template | Speed-up |
 |---|---|
 | `orders.html` (no components) | about 4.7x |
-| `orders-components.html` (components and slots) | about 6x to 7x |
+| `orders-components.html` (components and slots) | about 7x to 8x |
 
 Through Spring MVC and HTTP (wrk, 200 rows, JDK 27, `-Xms1g -Xmx1g`, the runner's default settings), where
 Tomcat and Spring add a fixed cost:

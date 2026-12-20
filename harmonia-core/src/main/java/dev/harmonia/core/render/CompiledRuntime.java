@@ -1,6 +1,7 @@
 package dev.harmonia.core.render;
 
 import dev.harmonia.api.render.RenderContext;
+import dev.harmonia.api.render.SlotContent;
 import dev.harmonia.core.ast.template.AttributeNode;
 import dev.harmonia.core.ast.template.ElementNode;
 import dev.harmonia.core.expression.ExpressionEvaluator;
@@ -55,6 +56,44 @@ public final class CompiledRuntime {
                 sites(element.children(), into);
             }
         }
+    }
+
+    private static final CompiledProgram[] NO_CALLEES = new CompiledProgram[0];
+    private CompiledProgram[] callees = NO_CALLEES;
+    private CompiledRuntime[] calleeRuntimes = new CompiledRuntime[0];
+
+    /** Set once by the executor while binding, before the renderers are published. */
+    void link(CompiledProgram[] programs, CompiledRuntime[] runtimes) {
+        callees = programs;
+        calleeRuntimes = runtimes;
+    }
+
+    /**
+     * The renderer linked for direct calls to callee {@code index}, or null when the engine did not link it: the
+     * component then renders through {@link #call}.
+     */
+    public CompiledProgram callee(int index) {
+        return index < callees.length ? callees[index] : null;
+    }
+
+    /** The runtime of the renderer returned by {@link #callee}. */
+    public CompiledRuntime calleeRuntime(int index) {
+        return calleeRuntimes[index];
+    }
+
+    /** The frame a component renders in: context variables under its parameters, as for {@link #call}. */
+    public RenderFrame componentFrame(RenderContext context, String[] names, Object[] values) {
+        return RenderFrame.layered(context.variables(), new PackedMap<>(names, values, names.length));
+    }
+
+    /** The slots of a direct call; {@code names} are shared by every call of the site. */
+    public Map<String, SlotContent> slots(String[] names, SlotContent[] contents) {
+        return new PackedMap<>(names, contents, names.length);
+    }
+
+    /** The value of a literal parameter default, converted as for {@link #call}. */
+    public static Object parameterDefault(String value, String typeSignature) {
+        return ComponentRenderer.literal(value, typeSignature);
     }
 
     RenderInstruction site(int index) {
