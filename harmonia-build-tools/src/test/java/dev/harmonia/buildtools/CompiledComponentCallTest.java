@@ -157,6 +157,22 @@ class CompiledComponentCallTest {
     }
 
     @Test
+    void callsAreNotLinkedToAComponentThatReadsItsParametersInAnotherOrder(@TempDir Path directory)
+            throws Exception {
+        Map<String, String> sources = new LinkedHashMap<>(generated(CONTRACTS));
+        // The card generated from the same contract with its parameters in another order, as a library built
+        // separately could be: same class, same fingerprint, but it reads tone first and title second.
+        ComponentContract reordered = new ComponentContract(CARD_CONTRACT.name(), CARD_CONTRACT.javaType(),
+                CARD_CONTRACT.templatePath(), CARD_CONTRACT.templateDigest(), reversed(CARD_CONTRACT.parameters()),
+                CARD_CONTRACT.slots(), CARD_CONTRACT.dependencies());
+        sources.put("components/card.html", generated(List.of(reordered, BADGE_CONTRACT, PANEL_CONTRACT))
+                .get("components/card.html"));
+
+        assertSameOutcomes(CONTRACTS, compile(directory, sources),
+                Map.of("page.html", "badge panel", "components/panel.html", "badge"));
+    }
+
+    @Test
     void callsAreNotLinkedToARendererOfAnotherClass(@TempDir Path directory) throws Exception {
         Map<String, String> sources = new LinkedHashMap<>(generated(CONTRACTS));
         // The same card template generated under another class name, loaded with the others: the engine binds

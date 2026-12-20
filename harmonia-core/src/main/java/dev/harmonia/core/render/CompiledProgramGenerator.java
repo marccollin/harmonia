@@ -138,6 +138,8 @@ public final class CompiledProgramGenerator {
         });
         List<String> names = parameterNames.stream().map(CompiledProgramGenerator::literal).toList();
         return "  private static final String[] PARAMETERS = {" + String.join(", ", names) + "};\n"
+                + "  private static final java.util.List<String> DIRECT_PARAMETERS = java.util.List.of(PARAMETERS);\n"
+                + "  public java.util.List<String> directParameters() { return DIRECT_PARAMETERS; }\n"
                 + "  @Override\n  protected void render" + signature + ") throws java.io.IOException {\n"
                 + "    body(rt, frame, ctx, out, slots" + looked + ");\n  }\n"
                 + "  /** Renders this component with the values of its parameters in contract order. */\n"
@@ -273,11 +275,14 @@ public final class CompiledProgramGenerator {
             List<String> names = new ArrayList<>();
             List<String> classes = new ArrayList<>();
             List<String> fingerprints = new ArrayList<>();
+            List<String> orders = new ArrayList<>();
             calleeIndexes.keySet().forEach(name -> {
                 CompiledCalls.Callee callee = calls.callees().get(name);
                 names.add(literal(name));
                 classes.add(literal(callee.className()));
                 fingerprints.add(literal(CompiledCalls.fingerprint(callee.contract())));
+                orders.add("java.util.List.of(" + String.join(", ", callee.contract().parameters().stream()
+                        .map(parameter -> literal(parameter.name())).toList()) + ")");
             });
             return "  private static final String[] CALLEE_NAMES = {" + String.join(", ", names) + "};\n"
                     + "  private static final String[] CALLEE_CLASSES = {" + String.join(", ", classes) + "};\n"
@@ -285,7 +290,10 @@ public final class CompiledProgramGenerator {
                     + "  public int calleeCount() { return " + calleeIndexes.size() + "; }\n"
                     + "  public String calleeName(int index) { return CALLEE_NAMES[index]; }\n"
                     + "  public String calleeClass(int index) { return CALLEE_CLASSES[index]; }\n"
-                    + "  public String calleeFingerprint(int index) { return CALLEE_CONTRACTS[index]; }\n";
+                    + "  public String calleeFingerprint(int index) { return CALLEE_CONTRACTS[index]; }\n"
+                    + "  private static final java.util.List<java.util.List<String>> CALLEE_PARAMETERS ="
+                    + " java.util.List.of(" + String.join(", ", orders) + ");\n"
+                    + "  public java.util.List<String> calleeParameters(int index) { return CALLEE_PARAMETERS.get(index); }\n";
         }
 
         /** The static type of {@code expression} in the current scope, or null when it is not known. */

@@ -18,7 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Compiled templates: calls between components of the same build call the component's generated renderer
   directly, with the parameters it reads passed as Java arguments, when the call is valid without the
   runtime's contract checks. The engine links each such call when it binds renderers, only to the generated
-  class and contract the caller was built against; any other call, or a value the generated code cannot
+  class and contract the caller was built against, reading the parameter values in the caller's order; any other call, or a value the generated code cannot
   resolve, goes through the runtime as before. About 25% faster on the component benchmark page.
 - Build: renderers are generated in three steps (plain, then with typed reads and direct calls, then trial
   compiled together), so a renderer that does not compile with them is generated plainly.

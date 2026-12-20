@@ -339,7 +339,7 @@ In compiled mode, a call to a component of the same build that is statically val
 the caller's generated renderer calls the component's generated renderer directly, with the parameter values
 in contract order and the fills as calls to its own generated methods. `RenderProgramExecutor.bind` links
 such a call only when the component of that name is rendered by the expected generated class, from the same
-class loader, with the contract the caller was generated against; any other call, and any call with a value
+class loader, with the contract the caller was generated against and the same parameter order; any other call, and any call with a value
 the generated code cannot resolve, goes through `ComponentRenderer` as described above
 ([direct component calls](compiled-templates.md#direct-component-calls)).
 
