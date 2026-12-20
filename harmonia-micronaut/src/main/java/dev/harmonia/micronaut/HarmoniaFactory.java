@@ -8,6 +8,7 @@ import io.micronaut.context.annotation.Bean;
 import io.micronaut.context.annotation.Factory;
 import io.micronaut.context.annotation.Requires;
 import jakarta.inject.Singleton;
+import java.nio.file.Path;
 
 @Factory
 @Requires(property = "harmonia.enabled", notEquals = "false", defaultValue = "true")
@@ -16,9 +17,12 @@ public class HarmoniaFactory {
     @Singleton
     @Requires(beans = ComponentRegistry.class)
     TemplateEngine harmoniaTemplateEngine(ComponentRegistry applicationRegistry, HarmoniaConfiguration configuration) {
-        HarmoniaDevMode devMode = new HarmoniaDevMode(applicationRegistry,
-                Thread.currentThread().getContextClassLoader());
-        return configuration.isDevelopment() ? devMode : devMode.currentEngine();
+        ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
+        if (!configuration.isDevelopment()) {
+            return new HarmoniaDevMode(applicationRegistry, classLoader).currentEngine();
+        }
+        return new HarmoniaDevMode(applicationRegistry, classLoader,
+                configuration.getDevelopmentSources().stream().map(Path::of).toList());
     }
 
     @Bean

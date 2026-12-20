@@ -14,8 +14,30 @@ ComponentRegistry customRegistry() {
 See [Getting started](getting-started.md) for a complete walkthrough.
 
 The starter conditionally creates the framework-neutral engine, view resolver, and isolated
-component renderer. Development mode invalidates changed template digests and disables compiled
-template caching. Production unresolved-value policy must be selected explicitly.
+component renderer. Production unresolved-value policy must be selected explicitly.
+
+### Development mode
+
+With `harmonia.development=true`, an edited template shows on the next request without a restart.
+Each request only compares the modification time and size of the template files; the templates are
+read again when one of them changed, and the engine is rebuilt when their content did. An edited
+template is interpreted until the next build, since its generated renderer no longer matches it; the
+other templates keep their generated renderers.
+
+By default the templates are read from the class path, that is from the build output, which the IDE
+or build must update after a save: in IntelliJ IDEA, *Build Project* or the Spring Boot run
+configuration's *On frame deactivation: Update resources*; with Gradle or Maven, `processResources` or
+`process-resources`. To pick up a save directly, list the source directories to search first:
+
+```properties
+harmonia.development=true
+harmonia.development-sources=src/main/resources
+```
+
+Relative directories are resolved against the working directory of the application, which IDEs and
+`bootRun` set to the module directory. A template missing from these directories is read from the
+class path. Only templates the build registered are reloaded: a new template, or a change to Java code
+such as a component's `@Parameter`, needs a build, and the build also runs the static validation.
 
 The Spring MVC view resolver maps short view names to registered classpath templates. By default,
 `return "home"` resolves `classpath:/templates/home.html`. Configure a different prefix with:
