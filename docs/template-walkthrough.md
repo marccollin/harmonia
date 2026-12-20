@@ -157,3 +157,10 @@ At the `<comp:stock-badge>` element, `RenderProgramExecutor` hands over to `Comp
 
 Inside the component, `${quantity}` is a parameter. The loop variable `e` belongs to the caller's loop
 scope and is not visible there: the component only receives what the caller passes as parameters.
+
+In compiled mode, when `stock-badge` belongs to the same build, the caller's renderer can call the
+component's renderer directly instead: the build has already checked the call against the contract, so
+it passes the value of `quantity` in an array, and the component's renderer receives it as a Java
+argument. The engine links such a call when it starts, only to the renderer and contract the caller was
+built for; otherwise the call goes through `ComponentRenderer` as above. See
+[direct component calls](compiled-templates.md#direct-component-calls).

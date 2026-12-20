@@ -87,9 +87,40 @@ public final class RenderProgramExecutor {
                 }
             }
         }
+        link(bound);
         fragments = boundFragments;
         compiled = bound;
         return bound.size();
+    }
+
+    /**
+     * Links the direct component calls of each bound renderer. A callee is linked only when the component of that
+     * name renders with a bound renderer of the expected generated class, from the same class loader, and its
+     * contract is the one the caller was generated against; otherwise those calls go through the runtime.
+     */
+    private void link(Map<RenderProgram, BoundProgram> bound) {
+        ComponentRenderer renderer = componentRenderer;
+        for (BoundProgram caller : bound.values()) {
+            int count = caller.program().calleeCount();
+            if (count == 0) continue;
+            CompiledProgram[] programs = new CompiledProgram[count];
+            CompiledRuntime[] runtimes = new CompiledRuntime[count];
+            for (int index = 0; index < count && renderer != null; index++) {
+                String name = caller.program().calleeName(index);
+                dev.harmonia.api.registry.ComponentContract contract = renderer.contract(name);
+                RenderProgram program = renderer.program(name);
+                BoundProgram callee = program == null ? null : bound.get(program);
+                if (contract == null || callee == null
+                        || !CompiledCalls.fingerprint(contract).equals(caller.program().calleeFingerprint(index))
+                        || !callee.program().getClass().getName().equals(caller.program().calleeClass(index))
+                        || callee.program().getClass().getClassLoader() != caller.program().getClass().getClassLoader()) {
+                    continue;
+                }
+                programs[index] = callee.program();
+                runtimes[index] = callee.runtime();
+            }
+            caller.runtime().link(programs, runtimes);
+        }
     }
 
     String interpolate(AttributeNode attribute, Interpolation prepared, RenderFrame frame, RenderContext context) {

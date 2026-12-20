@@ -31,6 +31,26 @@ public abstract class CompiledProgram implements CompiledTemplate {
         throw new IndexOutOfBoundsException(index);
     }
 
+    /** Number of components this renderer calls directly; the engine links them when it binds renderers. */
+    public int calleeCount() {
+        return 0;
+    }
+
+    /** Name of the component called directly through callee {@code index}. */
+    public String calleeName(int index) {
+        throw new IndexOutOfBoundsException(index);
+    }
+
+    /** Generated class expected to render callee {@code index}. */
+    public String calleeClass(int index) {
+        throw new IndexOutOfBoundsException(index);
+    }
+
+    /** {@link CompiledCalls#fingerprint} of the contract callee {@code index} was generated against. */
+    public String calleeFingerprint(int index) {
+        throw new IndexOutOfBoundsException(index);
+    }
+
     /** Writes fragment {@code index}. */
     protected void fragment(
             int index, CompiledRuntime runtime, RenderFrame frame, RenderContext context, Appendable output,
