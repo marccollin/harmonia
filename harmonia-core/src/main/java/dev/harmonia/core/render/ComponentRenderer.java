@@ -63,6 +63,18 @@ public final class ComponentRenderer {
         }
     }
 
+    /** The contract of the component called {@code name}, or null when the registry has none. */
+    ComponentContract contract(String name) {
+        Target target = targetsByName.get(name);
+        return target == null ? null : target.contract();
+    }
+
+    /** The program that renders component {@code name}, or null. */
+    RenderProgram program(String name) {
+        Target target = targetsByName.get(name);
+        return target == null ? null : target.program();
+    }
+
     void renderCall(
             RenderInstruction.Element compiledCall, PreparedElement meta, RenderFrame caller, RenderContext context,
             Appendable output, Map<String, SlotContent> callerSlots)
@@ -387,7 +399,7 @@ public final class ComponentRenderer {
                 : attribute.value();
     }
 
-    private static Object literal(String value, String signature) {
+    static Object literal(String value, String signature) {
         return switch (signature) {
             case "boolean", "java.lang.Boolean" -> Boolean.valueOf(value);
             case "byte", "java.lang.Byte" -> Byte.valueOf(value);

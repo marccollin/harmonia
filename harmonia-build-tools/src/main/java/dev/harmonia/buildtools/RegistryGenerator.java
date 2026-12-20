@@ -173,7 +173,7 @@ public final class RegistryGenerator {
                 : "new " + snapshot.accessorRegistry() + "()";
         RegistrySourceGenerator generator = new RegistrySourceGenerator();
         List<String> compiledClasses =
-                writeCompiledTemplates(stem, packageName, templates, typeValidator, snapshot.javaAccess());
+                writeCompiledTemplates(stem, packageName, templates, typeValidator, snapshot.javaAccess(), current);
         writeJava(moduleClass, generator.moduleSource(
                 request.moduleId(),
                 moduleClass,
@@ -237,9 +237,21 @@ public final class RegistryGenerator {
         return result.stream().distinct().sorted().toList();
     }
 
+    /**
+     * Generates one renderer per template. A component's renderer gets an entry point for direct calls, and calls
+     * between renderers of this build use it. The steps keep every template that compiled before compiled:
+     * <ol>
+     * <li>each template is generated plainly, without typed reads or direct calls; one that is too large for a
+     * class is left to the interpreter, and nothing calls it directly;</li>
+     * <li>each remaining template is generated with typed reads and direct calls to the remaining components;</li>
+     * <li>when any of those differs from its plain version, all of them are compiled together against the
+     * application classpath, and one that fails is generated plainly instead.</li>
+     * </ol>
+     */
     private List<String> writeCompiledTemplates(
             String stem, String packageName, List<dev.harmonia.core.ast.template.Template> templates,
-            TemplateTypeValidator typeValidator, Map<String, Map<String, String>> javaAccess)
+            TemplateTypeValidator typeValidator, Map<String, Map<String, String>> javaAccess,
+            List<ComponentContract> components)
             throws IOException {
         dev.harmonia.core.render.program.RenderProgramCompiler compiler =
                 new dev.harmonia.core.render.program.RenderProgramCompiler(
@@ -249,44 +261,62 @@ public final class RegistryGenerator {
         List<dev.harmonia.core.ast.template.Template> ordered = templates.stream()
                 .sorted(java.util.Comparator.comparing(template -> template.resource().logicalPath()))
                 .toList();
-        String[] names = new String[ordered.size()];
-        String[] sources = new String[ordered.size()];
-        String[] untyped = new String[ordered.size()];
-        Map<String, String> typedSources = new java.util.LinkedHashMap<>();
-        for (int index = 0; index < ordered.size(); index++) {
+        Map<String, ComponentContract> componentsByPath = new java.util.HashMap<>();
+        components.forEach(contract -> componentsByPath.put(contract.templatePath(), contract));
+        int size = ordered.size();
+        String[] names = new String[size];
+        String[] paths = new String[size];
+        dev.harmonia.core.render.program.RenderProgram[] programs = new dev.harmonia.core.render.program.RenderProgram[size];
+        String[] plain = new String[size];
+        boolean[] kept = new boolean[size];
+        Map<String, dev.harmonia.core.render.CompiledCalls.Callee> callees = new java.util.LinkedHashMap<>();
+        for (int index = 0; index < size; index++) {
             names[index] = "Harmonia" + stem + "Compiled" + index;
-            String logicalPath = ordered.get(index).resource().logicalPath();
-            dev.harmonia.core.render.program.RenderProgram program = compiler.compile(ordered.get(index));
-            dev.harmonia.core.render.CompiledTypes types = new dev.harmonia.core.render.CompiledTypes(
-                    typeValidator.types(), typeValidator.rootTypes(logicalPath).orElse(Map.of()), javaAccess);
-            sources[index] = generator.generate(program, packageName, names[index], types);
-            untyped[index] = generator.generate(program, packageName, names[index]);
-            if (!sources[index].equals(untyped[index])) {
-                typedSources.put(names[index], sources[index]);
-            }
-        }
-        // Direct reads name the application's model classes. If a renderer does not compile against them, it
-        // is regenerated without direct reads rather than breaking the build or losing compiled mode.
-        Map<String, String> typedProblems = trialCompile(typedSources, request.classpath());
-        List<String> classes = new ArrayList<>();
-        for (int index = 0; index < ordered.size(); index++) {
-            String simpleName = names[index];
-            String logicalPath = ordered.get(index).resource().logicalPath();
-            String source = sources[index];
-            String typedProblem = typedProblems.get(simpleName);
-            if (typedProblem != null) {
-                info.accept("Harmonia: " + logicalPath + " does not compile with direct property reads ("
-                        + typedProblem + "); it is generated without them");
-                source = untyped[index];
-            }
-            String problem = fitsInAClass(source, packageName, simpleName, request.classpath());
+            paths[index] = ordered.get(index).resource().logicalPath();
+            programs[index] = compiler.compile(ordered.get(index));
+            ComponentContract self = componentsByPath.get(paths[index]);
+            plain[index] = generator.generate(programs[index], packageName, names[index],
+                    dev.harmonia.core.render.CompiledTypes.none(),
+                    new dev.harmonia.core.render.CompiledCalls(self, Map.of()));
+            String problem = fitsInAClass(plain[index], packageName, names[index], request.classpath());
             if (problem != null) {
-                info.accept("Harmonia: " + logicalPath + " is too large to compile (" + problem
+                info.accept("Harmonia: " + paths[index] + " is too large to compile (" + problem
                         + "); it will be interpreted at runtime");
                 continue;
             }
-            writeJava(packageName + "." + simpleName, source);
-            classes.add(packageName + "." + simpleName);
+            kept[index] = true;
+            if (self != null) {
+                callees.put(self.name(),
+                        new dev.harmonia.core.render.CompiledCalls.Callee(self, packageName + "." + names[index]));
+            }
+        }
+        String[] sources = new String[size];
+        Map<String, String> all = new java.util.LinkedHashMap<>();
+        boolean anyDifferent = false;
+        for (int index = 0; index < size; index++) {
+            if (!kept[index]) continue;
+            dev.harmonia.core.render.CompiledTypes types = new dev.harmonia.core.render.CompiledTypes(
+                    typeValidator.types(), typeValidator.rootTypes(paths[index]).orElse(Map.of()), javaAccess);
+            sources[index] = generator.generate(programs[index], packageName, names[index], types,
+                    new dev.harmonia.core.render.CompiledCalls(componentsByPath.get(paths[index]), callees));
+            anyDifferent |= !sources[index].equals(plain[index]);
+            all.put(names[index], sources[index]);
+        }
+        // Typed reads name the application's model classes and direct calls name other renderers: compile them
+        // all together, and generate plainly any renderer that fails rather than breaking the build.
+        Map<String, String> problems = anyDifferent ? trialCompile(all, request.classpath()) : Map.of();
+        List<String> classes = new ArrayList<>();
+        for (int index = 0; index < size; index++) {
+            if (!kept[index]) continue;
+            String source = sources[index];
+            String problem = problems.get(names[index]);
+            if (problem != null && !source.equals(plain[index])) {
+                info.accept("Harmonia: " + paths[index] + " does not compile with direct property reads or calls ("
+                        + problem + "); it is generated without them");
+                source = plain[index];
+            }
+            writeJava(packageName + "." + names[index], source);
+            classes.add(packageName + "." + names[index]);
         }
         return classes;
     }

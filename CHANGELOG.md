@@ -15,6 +15,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Rendering: the `comp:each` loop state (`index`, `count`, `first`, ...) is only built for an item when it is
   read, in compiled and interpreted modes, instead of once per item.
 - Rendering: HTML escaping skips letters and most text with a single comparison per character.
+- Compiled templates: calls between components of the same build call the component's generated renderer
+  directly, with the parameters it reads passed as Java arguments, when the call is valid without the
+  runtime's contract checks. The engine links each such call when it binds renderers, only to the generated
+  class and contract the caller was built against; any other call, or a value the generated code cannot
+  resolve, goes through the runtime as before. About 25% faster on the component benchmark page.
+- Build: renderers are generated in three steps (plain, then with typed reads and direct calls, then trial
+  compiled together), so a renderer that does not compile with them is generated plainly.
 - Compiled templates: the content of `comp:fill` and the implicit slot content read the caller's typed
   variables directly too.
 - Benchmarks: `orders-components.html` has a `@TemplateEntryPoint` (`ComponentsPage`), like `orders.html`,
