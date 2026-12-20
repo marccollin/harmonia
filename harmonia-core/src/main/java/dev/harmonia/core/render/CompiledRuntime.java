@@ -300,6 +300,57 @@ public final class CompiledRuntime {
         return ExpressionEvaluator.equalValues(left, right);
     }
 
+    /**
+     * Writes {@code value} as escaped text. The text of a JDK number or boolean cannot contain a character
+     * that needs escaping, so it is written without scanning it.
+     */
+    public static void appendText(Appendable output, Object value) throws IOException {
+        if (value instanceof String text) {
+            // The common case first: a string is always scanned, so it skips the type checks below.
+            Escapers.appendText(output, text);
+            return;
+        }
+        String text = string(value);
+        if (plain(value)) {
+            output.append(text);
+        } else {
+            Escapers.appendText(output, text);
+        }
+    }
+
+    /** Writes {@code text}, the text of {@code value}, escaped as text, or as is when {@link #plain}. */
+    public static void appendText(Appendable output, Object value, String text) throws IOException {
+        if (!(value instanceof String) && plain(value)) {
+            output.append(text);
+        } else {
+            Escapers.appendText(output, text);
+        }
+    }
+
+    /** Writes {@code text}, the text of {@code value}, escaped for a double-quoted attribute, or as is. */
+    public static void appendAttribute(Appendable output, Object value, String text) throws IOException {
+        if (!(value instanceof String) && plain(value)) {
+            output.append(text);
+        } else {
+            Escapers.appendAttribute(output, text, '"');
+        }
+    }
+
+    /**
+     * Whether the text of {@code value} needs no escaping: it is exactly a JDK number or boolean, whose text is
+     * made of digits, signs, a decimal point, an exponent, {@code NaN}, {@code Infinity}, {@code true} or
+     * {@code false}. Subclasses and any other type are escaped.
+     */
+    static boolean plain(Object value) {
+        if (value == null) {
+            return false;
+        }
+        Class<?> type = value.getClass();
+        return type == Integer.class || type == Long.class || type == java.math.BigDecimal.class
+                || type == Boolean.class || type == Double.class || type == Short.class || type == Byte.class
+                || type == Float.class || type == java.math.BigInteger.class;
+    }
+
     /** The value of a {@code comp:attr-*} attribute, or null when it must be omitted. */
     public static String attributeValue(Object value) {
         return value == null || Boolean.FALSE.equals(value) ? null : ExpressionEvaluator.string(value);

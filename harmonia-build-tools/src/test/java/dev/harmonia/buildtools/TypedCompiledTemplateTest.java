@@ -162,6 +162,58 @@ class TypedCompiledTemplateTest {
     }
 
     @Test
+    void numbersAndBooleansSkipEscapingAndEverythingElseIsEscaped(@TempDir Path directory) throws Exception {
+        String page = """
+                <ul><li comp:each="v : ${values}">${v}|<b comp:text="${v}">t</b><i comp:attr-data-v="${v}">a</i></li></ul>
+                """;
+        Map<String, Object> variables = new LinkedHashMap<>();
+        variables.put("values", Arrays.asList(42, -7L, (short) 3, (byte) 1, true, false, 1.5d, Double.NaN,
+                Float.NEGATIVE_INFINITY, new BigDecimal("12.50"), new java.math.BigInteger("-99"), new Unsafe(),
+                "a<b\"", Map.of("k", "<m>"), null));
+
+        String outcome = assertSameOutcomeUnderEveryPolicy(directory, page, variables);
+
+        assertTrue(outcome.contains("<li>42|<b>42</b><i data-v=\"42\">a</i></li>")
+                && outcome.contains("<li>12.5|<b>12.5</b>") && outcome.contains("<li>NaN|")
+                && outcome.contains("<li>false|<b>false</b><i>a</i></li>"), outcome);
+        // A Number subclass is not trusted: its text is escaped.
+        assertTrue(outcome.contains("<li>&lt;n&gt;&amp;|<b>&lt;n&gt;&amp;</b><i data-v=\"&lt;n&gt;&amp;\">"), outcome);
+        assertTrue(outcome.contains("<li>a&lt;b&quot;|") || outcome.contains("<li>a&lt;b\"|"), outcome);
+        assertTrue(generate(page, false).contains("CompiledRuntime.appendText(out, ")
+                && generate(page, false).contains("CompiledRuntime.appendAttribute(out, "), "the fast path is generated");
+    }
+
+    /** A number whose text needs escaping. */
+    private static final class Unsafe extends Number {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public int intValue() {
+            return 0;
+        }
+
+        @Override
+        public long longValue() {
+            return 0;
+        }
+
+        @Override
+        public float floatValue() {
+            return 0;
+        }
+
+        @Override
+        public double doubleValue() {
+            return 0;
+        }
+
+        @Override
+        public String toString() {
+            return "<n>&";
+        }
+    }
+
+    @Test
     void exceptionsThrownByTheModelPropagateUnchanged(@TempDir Path directory) throws Exception {
         String page = "<p comp:text=\"${boom.v}\">v</p>";
         Map<String, Object> variables = Map.of("boom", new Boom("x"));

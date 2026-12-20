@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Changed
+- Compiled mode: values that are exactly a JDK number or boolean (`Integer`, `Long`, `BigDecimal`, `Boolean`,
+  ...) are written to text and `comp:attr-*` output without the escape scan, since their text cannot contain a
+  character that needs escaping. Subclasses and any other type are escaped as before.
 - Compiled mode: properties of values whose type the build knows (`@Parameter`, `@TemplateEntryPoint`, loop
   variables over typed collections) are read with direct Java calls, guarded by an exact-class check that
   falls back to the generated accessor. About 30% faster and 37% less allocation on the benchmark page.
