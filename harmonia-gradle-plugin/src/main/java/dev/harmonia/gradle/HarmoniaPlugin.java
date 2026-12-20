@@ -15,7 +15,7 @@ import org.gradle.api.tasks.SourceSetContainer;
 
 /** Configures the build-only template validation and two-stage registry compilation pipeline. */
 public final class HarmoniaPlugin implements Plugin<Project> {
-    private static final String GENERATOR_VERSION = "4";
+    private static final String GENERATOR_VERSION = "5";
 
     @Override
     public void apply(Project project) {
