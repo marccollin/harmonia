@@ -29,9 +29,9 @@ public record CompiledCalls(ComponentContract self, Map<String, Callee> callees)
     /**
      * The parts of a contract a direct call depends on: parameters with their type, requirement and default, and
      * slots, each sorted by name. The engine compares it with the contract it actually loaded before linking a
-     * call. Order is left out: generated registries sort parameters by name, the runtime looks them up by name,
-     * and the caller and the component it is linked to order the values of a direct call the same way, since
-     * they come from the same build.
+     * call. Order is left out, since generated registries sort parameters by name and the runtime looks them up
+     * by name; the order of the values of a direct call is checked separately, against the component's
+     * {@link CompiledProgram#directParameters}.
      */
     public static String fingerprint(ComponentContract contract) {
         StringBuilder result = new StringBuilder(contract.name()).append('|').append(contract.templatePath());

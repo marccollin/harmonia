@@ -95,8 +95,9 @@ public final class RenderProgramExecutor {
 
     /**
      * Links the direct component calls of each bound renderer. A callee is linked only when the component of that
-     * name renders with a bound renderer of the expected generated class, from the same class loader, and its
-     * contract is the one the caller was generated against; otherwise those calls go through the runtime.
+     * name renders with a bound renderer of the expected generated class, from the same class loader, its
+     * contract is the one the caller was generated against, and it reads the parameter values in the order the
+     * caller passes them; otherwise those calls go through the runtime.
      */
     private void link(Map<RenderProgram, BoundProgram> bound) {
         ComponentRenderer renderer = componentRenderer;
@@ -113,6 +114,8 @@ public final class RenderProgramExecutor {
                 if (contract == null || callee == null
                         || !CompiledCalls.fingerprint(contract).equals(caller.program().calleeFingerprint(index))
                         || !callee.program().getClass().getName().equals(caller.program().calleeClass(index))
+                        // Values are passed by position: the component must read them in the caller's order.
+                        || !caller.program().calleeParameters(index).equals(callee.program().directParameters())
                         || callee.program().getClass().getClassLoader() != caller.program().getClass().getClassLoader()) {
                     continue;
                 }
