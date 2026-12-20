@@ -5,6 +5,9 @@ import dev.harmonia.api.render.TemplateEngine;
 import io.quarkus.arc.DefaultBean;
 import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Singleton;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 @Singleton
@@ -14,9 +17,13 @@ public final class HarmoniaRuntimeProducer {
     @DefaultBean
     TemplateEngine createEngine(
             ComponentRegistry applicationRegistry,
-            @ConfigProperty(name = "harmonia.development", defaultValue = "false") boolean development) {
-        HarmoniaDevMode devMode = new HarmoniaDevMode(applicationRegistry,
-                Thread.currentThread().getContextClassLoader());
-        return development ? devMode : devMode.currentEngine();
+            @ConfigProperty(name = "harmonia.development", defaultValue = "false") boolean development,
+            @ConfigProperty(name = "harmonia.development-sources") Optional<List<String>> developmentSources) {
+        ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
+        if (!development) {
+            return new HarmoniaDevMode(applicationRegistry, classLoader).currentEngine();
+        }
+        return new HarmoniaDevMode(applicationRegistry, classLoader,
+                developmentSources.orElse(List.of()).stream().map(Path::of).toList());
     }
 }

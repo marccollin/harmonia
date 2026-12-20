@@ -6,6 +6,7 @@ import dev.harmonia.api.render.MessageResolver;
 import dev.harmonia.api.render.TemplateEngine;
 import dev.harmonia.core.HarmoniaTemplateEngine;
 import dev.harmonia.spring.dev.HarmoniaDevMode;
+import java.nio.file.Path;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -40,9 +41,12 @@ public class HarmoniaAutoConfiguration {
     @ConditionalOnBean(ComponentRegistry.class)
     @ConditionalOnMissingBean(TemplateEngine.class)
     TemplateEngine harmoniaTemplateEngine(ComponentRegistry applicationRegistry, HarmoniaProperties properties) {
-        HarmoniaDevMode devMode = new HarmoniaDevMode(applicationRegistry,
-                Thread.currentThread().getContextClassLoader());
-        return properties.isDevelopment() ? devMode : devMode.currentEngine();
+        ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
+        if (!properties.isDevelopment()) {
+            return new HarmoniaDevMode(applicationRegistry, classLoader).currentEngine();
+        }
+        return new HarmoniaDevMode(applicationRegistry, classLoader,
+                properties.getDevelopmentSources().stream().map(Path::of).toList());
     }
 
     @Bean
