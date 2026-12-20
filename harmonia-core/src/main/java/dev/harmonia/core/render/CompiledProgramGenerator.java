@@ -1026,6 +1026,9 @@ public final class CompiledProgramGenerator {
             return result.append('}').toString();
         }
 
+        /** The local holding the value of the part {@link #interpolationValue} last wrote, or {@code null}. */
+        private String lastValue = "null";
+
         private void interpolatedText(Interpolation interpolation, int current, int level) {
             List<InterpolationPart> parts = interpolation.parts();
             for (int index = 0; index < parts.size(); index++) {
@@ -1033,7 +1036,7 @@ public final class CompiledProgramGenerator {
                     constant(text.text());
                 } else {
                     String value = interpolationValue((InterpolationValue) parts.get(index), current, -1, index, level);
-                    statement(level, "dev.harmonia.core.render.Escapers.appendText(out, " + value + ");");
+                    statement(level, "CompiledRuntime.appendText(out, " + lastValue + ", " + value + ");");
                 }
             }
         }
@@ -1044,11 +1047,14 @@ public final class CompiledProgramGenerator {
             String slow = "rt.part(" + current + ", " + attribute + ", " + index + ", frame, ctx)";
             String fast = part.value().message() == null ? expression(part.value().expression()) : null;
             String text = "s" + ids++;
+            lastValue = "null";
             if (fast == null) {
                 statement(level, "String " + text + " = " + slow + ";");
                 return text;
             }
             String value = "p" + ids++;
+            // A URL is checked and encoded: its text is not the value's, so it is always escaped.
+            lastValue = part.url() ? "null" : value;
             String rendered = part.url()
                     ? "dev.harmonia.core.render.Escapers.url(CompiledRuntime.string(" + value + "))"
                     : "CompiledRuntime.string(" + value + ")";
@@ -1294,7 +1300,7 @@ public final class CompiledProgramGenerator {
             statement(level, "} else {");
             statement(level + 1, escaper == null
                     ? "out.append(" + rendered + ");"
-                    : "dev.harmonia.core.render.Escapers.appendText(out, " + rendered + ");");
+                    : "CompiledRuntime.appendText(out, " + value + ");");
             statement(level, "}");
         }
 
@@ -1353,6 +1359,8 @@ public final class CompiledProgramGenerator {
                 return false;
             }
             int id = ids++;
+            // comp:attr-* attributes whose value the generated code evaluates: d<id>_<index> holds it.
+            Set<Integer> attributeValues = new HashSet<>();
             for (int index = 0; index < attributes.size(); index++) {
                 AttributeNode attribute = attributes.get(index);
                 String name = attribute.name().toLowerCase(Locale.ROOT);
@@ -1362,6 +1370,7 @@ public final class CompiledProgramGenerator {
                     if (fast == null) {
                         statement(level, "String a" + id + "_" + index + " = " + slow + ";");
                     } else {
+                        attributeValues.add(index);
                         statement(level, "Object d" + id + "_" + index + " = " + fast + ";");
                         statement(level, "String a" + id + "_" + index + " = d" + id + "_" + index + " == F ? "
                                 + slow + " : CompiledRuntime.attributeValue(d" + id + "_" + index + ");");
@@ -1389,7 +1398,9 @@ public final class CompiledProgramGenerator {
                     statement(level, "if (" + local + " != null) {");
                     constant(" " + attribute.name().substring("comp:attr-".length()) + "=\"");
                     flush(level + 1);
-                    statement(level + 1, "dev.harmonia.core.render.Escapers.appendAttribute(out, " + local + ", '\"');");
+                    statement(level + 1, attributeValues.contains(index)
+                            ? "CompiledRuntime.appendAttribute(out, d" + id + "_" + index + ", " + local + ");"
+                            : "dev.harmonia.core.render.Escapers.appendAttribute(out, " + local + ", '\"');");
                     constant("\"");
                     flush(level + 1);
                     statement(level, "}");
