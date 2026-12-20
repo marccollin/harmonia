@@ -46,7 +46,8 @@ before, which reports contract errors and applies the rules a direct call does n
 
 The engine decides, once, when it binds renderers. A call is linked only when the component of that name is
 rendered by the generated class the caller was built against, from the same class loader, with the same
-contract (parameters, their types, requirement and defaults, and slots). Otherwise, for example when a
+contract (parameters, their types, requirement and defaults, and slots), and reads the parameter values in
+the order the caller passes them. Otherwise, for example when a
 template or a contract was replaced, or the component's renderer was not bound, that call site goes through
 the runtime and the rest of the renderer stays compiled. At render time, a parameter value the generated code
 cannot resolve also sends that call through the runtime, so unresolved-value policies are unchanged.

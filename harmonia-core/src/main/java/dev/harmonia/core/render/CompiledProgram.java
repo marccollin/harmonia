@@ -51,6 +51,19 @@ public abstract class CompiledProgram implements CompiledTemplate {
         throw new IndexOutOfBoundsException(index);
     }
 
+    /**
+     * For a component's renderer, the names of the parameters its {@code direct} entry point takes, in the order
+     * it reads their values; null for a renderer without one.
+     */
+    public java.util.List<String> directParameters() {
+        return null;
+    }
+
+    /** The parameter order callee {@code index} was called with: what its {@link #directParameters} must be. */
+    public java.util.List<String> calleeParameters(int index) {
+        throw new IndexOutOfBoundsException(index);
+    }
+
     /** Writes fragment {@code index}. */
     protected void fragment(
             int index, CompiledRuntime runtime, RenderFrame frame, RenderContext context, Appendable output,
