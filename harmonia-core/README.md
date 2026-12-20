@@ -182,22 +182,12 @@ both supply the same default slot.
 
 Java component types describe contracts; rendering does not instantiate those types.
 
-## Registry composition and cache utilities
+## Registry composition
 
 `ComponentRegistries.compose(...)` combines module registries in deterministic module-ID order.
 It checks registry-version compatibility, duplicate module IDs and component names, conflicting
 static type contracts, and duplicate template ownership. The composed registry provides component
 contracts, resources, static types, entry points, and accessor lookup.
-
-Core also provides `DefaultFragmentCache`, a synchronized, bounded in-memory cache, and
-`CanonicalValueEncoder`, which encodes cache-key inputs with length-prefixed structure. Unsupported,
-cyclic, or oversized value graphs are non-cacheable. Custom `CacheKeyEncoder` implementations can
-support domain values.
-
-These are cache utilities, not automatic component caching: `HarmoniaTemplateEngine` and
-`ComponentRenderer` do not consult the fragment cache. A caller integrating caching must build a
-complete output identity and store only successfully completed output. See the
-[caching guide](../docs/caching.md) for context partitioning and invalidation requirements.
 
 ## Working on core
 
@@ -207,7 +197,7 @@ complete output identity and store only successfully completed output. See the
 | `validation`, `type`, `diagnostic` | Structural and type checking, coverage, and source-located diagnostics. |
 | `render.program` | Lowering templates into reusable instruction programs. |
 | `render`, `expression` | Execution, scoped values, component composition, expression evaluation, and escaping. |
-| `registry`, `cache` | Registry composition and explicit fragment-cache utilities. |
+| `registry` | Registry composition. |
 
 When adding a directive or expression form, keep parsing, normalization, static validation,
 preparation, and execution aligned. Add coverage for both valid use and source-located failures;
@@ -215,7 +205,7 @@ an implementation that only renders the new syntax leaves the build-time contrac
 Preserve escaping and unresolved-value behavior when changing evaluation or output paths.
 
 Tests under `src/test/java` cover parsing, expression validation, rendering, components, registry
-composition, caching, security behavior, and dependency boundaries. Run focused tests while
+composition, security behavior, and dependency boundaries. Run focused tests while
 developing, then the module checks:
 
 ```shell

@@ -49,6 +49,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Parameter, slot and variable names are interned, so lookups by generated renderers match by identity.
   About 25% faster on the component benchmark page.
 
+### Removed
+- Fragment cache utilities: `FragmentCache`, `CacheKey`, `CacheKeyEncoder` and `CacheStatistics` in
+  `harmonia-api`, `DefaultFragmentCache` and `CanonicalValueEncoder` in `harmonia-core`, and the
+  caching guide. The engine never used them; an application that needs to cache a fragment can cache
+  the String returned by `renderComponent` with its framework's cache.
+
 ## [0.5.0] - 2026-12-17
 
 ### Added
