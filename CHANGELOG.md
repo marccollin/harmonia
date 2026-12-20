@@ -5,7 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Development mode: `harmonia.development-sources` lists directories, such as `src/main/resources`,
+  read before the class path, so saving a template is enough to see it. Spring, Quarkus and Micronaut
+  share the same development engine, `DevelopmentTemplateEngine`, in core.
+
 ### Changed
+- Development mode: each request compares the modification time and size of the template files
+  instead of reading and hashing every template, about 25 times cheaper; the templates are read again
+  only when one changed, and the engine is rebuilt only when their content did.
 - Compiled templates: a direct component call passes its parameter values as Java arguments and its slots as
   one object per call that renders the caller's fill methods by index, and the component builds its variable
   frame only when its code needs one. About 12% faster and 16% less allocation on the component benchmark

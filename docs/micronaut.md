@@ -38,6 +38,13 @@ val generateHarmoniaNativeMetadata = tasks.register<JavaExec>("generateHarmoniaN
 tasks.named("nativeCompile") { dependsOn(generateHarmoniaNativeMetadata) }
 ```
 
+### Development mode
+
+With `harmonia.development=true`, an edited template shows on the next request without a restart.
+The engine works as described in [Spring development mode](spring.md#development-mode);
+`harmonia.development-sources` lists source directories, such as `src/main/resources`, to read
+before the class path.
+
 Typed full views use the framework-neutral `@TemplateEntryPoint(template = "...")` annotation on a
 public record or class. Micronaut consumes the generated static metadata directly; it does not scan
 controllers or use reflection to infer model variables. Diagnostics and dynamic coverage therefore

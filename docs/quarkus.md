@@ -19,6 +19,12 @@ registers exact templates with `NativeImageResourceBuildItem`, and watches templ
 reload. The runtime bean and fragment renderer use the same core engine and registry as other
 adapters. No runtime registry discovery or metadata parser is used.
 
+### Development mode
+
+With `harmonia.development=true`, an edited template shows on the next request. The engine works as
+described in [Spring development mode](spring.md#development-mode); `harmonia.development-sources`
+lists source directories, such as `src/main/resources`, to read before the class path.
+
 Typed full views use the shared `@TemplateEntryPoint(template = "...")` model annotation. The
 annotation processor and Gradle plugin validate those roots before Quarkus augmentation; the
 adapter does not inspect JAX-RS resources and does not alter static expression validation diagnostics or coverage.
