@@ -76,8 +76,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # setup-gradle alone caches Gradle here: a Gradle home restored by setup-java from a
+      # Spring Boot 3 job kept setup-gradle from restoring its own cache.
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '17', cache: gradle }
+        with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
       # Dependency locking pins Spring Boot 3, so the locks are rewritten for this run only.
       - run: ./gradlew --no-daemon -PspringBootVersion=4.2.1 --write-locks :harmonia-spring-boot-starter:test :integration-tests:spring-jvm:test :integration-tests:spring-webflux-jvm:test
