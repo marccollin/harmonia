@@ -176,12 +176,12 @@ adapter for your framework (`harmonia-spring-boot-starter`, `harmonia-quarkus-ru
 ```kotlin
 plugins {
     java
-    id("io.github.marccollin.harmonia") version "0.5.0"
+    id("io.github.marccollin.harmonia") version "0.6.0"
 }
 
 dependencies {
-    implementation(platform("io.github.marccollin:harmonia-bom:0.5.0"))
-    annotationProcessor(platform("io.github.marccollin:harmonia-bom:0.5.0"))
+    implementation(platform("io.github.marccollin:harmonia-bom:0.6.0"))
+    annotationProcessor(platform("io.github.marccollin:harmonia-bom:0.6.0"))
     implementation("io.github.marccollin:harmonia-api")
     implementation("io.github.marccollin:harmonia-spring-boot-starter")
     annotationProcessor("io.github.marccollin:harmonia-processor")
@@ -200,7 +200,7 @@ The same artifacts are available with Maven:
     <dependency>
       <groupId>io.github.marccollin</groupId>
       <artifactId>harmonia-bom</artifactId>
-      <version>0.5.0</version>
+      <version>0.6.0</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>

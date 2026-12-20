@@ -11,7 +11,7 @@ plugins {
 }
 
 group = "io.github.marccollin"
-version = "0.5.0"
+version = "0.6.0"
 
 val publishedModules = mapOf(
     ":harmonia-bom" to Triple("harmonia-bom", "Harmonia BOM", "Bill of materials aligning all Harmonia module versions."),

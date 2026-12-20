@@ -24,13 +24,13 @@ a JDK 21. Other versions of these frameworks are not tested; the Spring Boot ver
 plugins {
     java
     id("org.springframework.boot") version "3.5.5"
-    id("io.github.marccollin.harmonia") version "0.5.0"
+    id("io.github.marccollin.harmonia") version "0.6.0"
 }
 
 dependencies {
     implementation(platform("org.springframework.boot:spring-boot-dependencies:3.5.5"))
-    implementation(platform("io.github.marccollin:harmonia-bom:0.5.0"))
-    annotationProcessor(platform("io.github.marccollin:harmonia-bom:0.5.0"))
+    implementation(platform("io.github.marccollin:harmonia-bom:0.6.0"))
+    annotationProcessor(platform("io.github.marccollin:harmonia-bom:0.6.0"))
     implementation("io.github.marccollin:harmonia-api")
     implementation("io.github.marccollin:harmonia-spring-boot-starter")
     annotationProcessor("io.github.marccollin:harmonia-processor")
